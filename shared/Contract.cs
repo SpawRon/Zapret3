@@ -15,6 +15,13 @@ namespace Z3 {
    [DataMember] public string Map;
    [DataMember] public string Extra;
    [DataMember] public string Exclude;
+   // Optional fields default to the 3.0 behavior for saved libraries and JSON exports.
+   [DataMember(EmitDefaultValue=false)] public string Apps;
+   [DataMember(EmitDefaultValue=false)] public bool OnlyApps;
+   [DataMember(EmitDefaultValue=false)] public string Rules;
+   [DataMember(EmitDefaultValue=false)] public int Http;
+   [DataMember(EmitDefaultValue=false)] public int Udp;
+   [DataMember(EmitDefaultValue=false)] public int Limit;
    public Preset Copy(){return (Preset)MemberwiseClone();}
    public Preset(string name, bool all, bool quic, int strategy){
      Name=name; All=all; Quic=quic; Strategy=strategy; Extra=Exclude="";
@@ -28,6 +35,17 @@ namespace Z3 {
    public Service(string group,string title,string hosts){Group=group;Title=title;Hosts=hosts;}
  }
  public static class Catalog {
+   // Stored indices 0..7 are stable, later entries append without shifting old strategies.
+   public static char Encode(int i){
+      if(i<0||i>=Names.Length)throw new ArgumentOutOfRangeException("i");
+      return i<8?(char)('0'+i):(char)(0x100+i);
+   }
+   public static int Decode(char c){
+      if(c>='0'&&c<='7')return c-'0';
+      int i=c-0x100;return i>=8&&i<Names.Length?i:-1;
+   }
+   public static readonly string[] HttpNames={"Разделение Host","Разделение по имени","Разделение в начале","Без обработки"};
+   public static readonly string[] UdpNames={"Стандартный","Один повтор","Пять повторов"};
    public static readonly string[] Names={"MultiDisorder","MultiSplit","Split SNI","Disorder SNI","Split 2","Split Host","Disorder 2","Split SLD"};
    public static readonly string[] Tips={
      "Разделение и обратный порядок. Начни с этого варианта.",
@@ -67,3 +85,4 @@ namespace Z3 {
    };
  }
 }
+

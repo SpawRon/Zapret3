@@ -131,7 +131,8 @@ namespace Z3
                 orchestraPicked = null;
                 Go("orchestra");
             }, false, orchestraHistory && selected == "orchestra" ? "\uE72B" : "\uE81C");
-            return Stack(Row(Heading("Оркестратор"), back), Gap(tabs, -9, 0, 0, 15));
+            string heading = selected == "orchsites" ? "Сайты оркестратора" : selected == "orchsettings" ? "Настройки оркестратора" : "Оркестратор";
+            return Stack(Row(Heading(heading), back), Gap(tabs, -9, 0, 0, 15));
         }
 
         static string OrchestraName(int profile)

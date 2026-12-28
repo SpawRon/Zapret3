@@ -16,10 +16,11 @@ namespace Z3 {
     internal void RenderAudit(string folder,Action<bool,string> check){
        var handle=new WindowInteropHelper(this).EnsureHandle();
        check(handle!=IntPtr.Zero,"hidden window");
-       foreach(string size in new[]{"normal","compact","light"}){
+       foreach(string size in new[]{"normal","compact","light","wide"}){
          data.Light=size=="light";
-         int w=size=="compact"?880:1360,h=size=="compact"?660:900;
+         int w=size=="compact"?880:size=="wide"?1655:1360,h=size=="compact"?660:size=="wide"?1135:900;
          foreach(var key in catalog.Select(nav=>nav[0]).Concat(new[]{"strategy","first"})){
+            if(size=="wide"&&!new[]{"home","presets","profiles","strategy"}.Contains(key))continue;
             previewMissing=key=="first";Go(previewMissing?"home":key);
             canvas.Measure(new Size(w,h));canvas.Arrange(new Rect(0,0,w,h));canvas.UpdateLayout();
             check(body.ExtentWidth<=body.ViewportWidth+2,key+" width "+body.ExtentWidth+" "+body.ViewportWidth);
@@ -46,12 +47,19 @@ namespace Z3 {
        PickMethod(true);check(current.Orchestra==autoPool,"pool retained on toggle");
        PickMethod(false);
        check(!MotionAllowed(),"static preview");
+       var slide=new TranslateTransform();
+       EaseTo(slide,TranslateTransform.YProperty,12,0,180,false);
+       check(slide.HasAnimatedProperties,"page transition created");
+       EaseTo(slide,TranslateTransform.YProperty,-40,0,180,true);
+       check(slide.HasAnimatedProperties,"replace running transition");
+       slide.BeginAnimation(TranslateTransform.YProperty,null);
        data.DisableMotion=true;Go("style");check(!MotionAllowed(),"reduced motion");data.DisableMotion=false;
        Go("home");
        search.Text="YouTube";check(results.Visibility==Visibility.Visible,"search");
        PFind("profiles","YouTube");check(page=="profiles"&&pQuery=="YouTube","handoff");
        PFind("presets","Мои пресеты");check(page=="presets"&&pPresetQuery=="","handoff reset");
        UpdatePhase(Phase.Running,"");check(Locked,"running");
+       PickMethod(true);check(!AutoMode&&page=="presets","block live switch via settings");
        var before=current.Map;PChange(p=>p.Set(0,'-'));check(current.Map==before,"no changes during a session");
        UpdatePhase(Phase.Error,"Отменено");check(!Locked,"unlocked after error");
        UpdatePhase(Phase.Off,"");PChange(p=>p.Set(0,'2'));check(current.Map[0]=='2',"change");
@@ -147,6 +155,10 @@ namespace Z3 {
          string file31=Path.Combine(dir,"v31.json");v31.Write(file31);
          var v32=Library.Read(file31,out message);
          Check(v32.Index==2&&v32.Presets.Count==33&&v32.Pinned.Contains(4)&&v32.Presets[2].Name=="Retain choice","preserve 3.1");
+         string setting=Path.Combine(dir,"reduced.json");
+         var reduced=new Library{DisableMotion=true};reduced.Write(setting);
+         string diagnostic;
+         Check(Library.Read(setting,out diagnostic).DisableMotion&&diagnostic=="","motion preference roundtrip");
          string cfg=Path.Combine(dir,"settings.json");db.Write(cfg);db.Index=1;db.Write(cfg);
          string msg;Check(Library.Read(cfg,out msg).Index==1,"saved");
          File.WriteAllText(cfg,"{");Check(Library.Read(cfg,out msg).Index==0&&msg!="","backup");

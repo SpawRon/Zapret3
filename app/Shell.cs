@@ -57,6 +57,7 @@ namespace Z3 {
         new[]{"about","О программе","\uE946",""}};
     Forms.NotifyIcon tray;
     TextBox search;
+    Button maximize;
     Grid canvas;
     ScrollViewer body;
     StackPanel menu;
@@ -87,6 +88,7 @@ namespace Z3 {
             if(e.SystemKey==Key.Left && (Keyboard.Modifiers&ModifierKeys.Alt)!=0){Back();e.Handled=true;}
         };
         StateChanged+=delegate{canvas.Margin=WindowState==WindowState.Maximized?SystemParameters.WindowResizeBorderThickness:new Thickness(0);
+            if(maximize!=null)((TextBlock)maximize.Content).Text=WindowState==WindowState.Maximized?"\uE923":"\uE922";
             if(WindowState==WindowState.Minimized&&data.Tray&&!preview)HideInTray();};
         Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=ScrollStyle;
         if(!preview&&AutoMode&&HasEngine())page="orchestra";
@@ -198,7 +200,7 @@ namespace Z3 {
         var left=Line(back,Gap(Bird(20),4),Gap(Txt("Запрет 3 v3.3.0",13),7,0,10),chip);
         var right=Line(TopIcon("\uE896","Свернуть в трей",HideInTray),
           TopIcon("\uE921","Свернуть",()=>WindowState=WindowState.Minimized),
-          TopIcon(WindowState==WindowState.Maximized?"\uE923":"\uE922","Развернуть или восстановить",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized),
+          maximize=TopIcon(WindowState==WindowState.Maximized?"\uE923":"\uE922","Развернуть или восстановить",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized),
           TopIcon("\uE8BB","Закрыть",Close));
         var hd=new Grid{Height=48};left.HorizontalAlignment=HorizontalAlignment.Left;right.HorizontalAlignment=HorizontalAlignment.Right;
         hd.Children.Add(left);hd.Children.Add(right);
@@ -210,7 +212,7 @@ namespace Z3 {
                 var match=Matches(search.Text).FirstOrDefault();if(match!=null)PFind(match[0],search.Text);e.Handled=true;
             }
         };
-        var wrap=Gap(search,288,0,288);WindowChrome.SetIsHitTestVisibleInChrome(wrap,true);hd.Children.Add(wrap);
+        var wrap=Gap(search,294,0,294);WindowChrome.SetIsHitTestVisibleInChrome(wrap,true);hd.Children.Add(wrap);
         return hd;
     }
     void Paint(){

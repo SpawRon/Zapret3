@@ -65,7 +65,8 @@ namespace Z3 {
             if(!small){
                 var caption=Txt(nav[1],14);
                 caption.TextTrimming=TextTrimming.CharacterEllipsis;
-                caption.TextWrapping=TextWrapping.NoWrap;content.Children.Add(Gap(caption,0,0,6));
+                caption.LineHeight=16;caption.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;
+                caption.TextWrapping=TextWrapping.Wrap;content.Children.Add(Gap(caption,0,0,6));
             }
             var but=Tap(content,()=>Go(key),nav[1],selected?"navActive":"Transparent");
             but.Height=36;but.ToolTip=nav[1];

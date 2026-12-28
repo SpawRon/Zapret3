@@ -130,7 +130,13 @@ namespace Z3 {
                 strip.Children.Clear();
                 if(slots==0)return;
                 int shown=groups.Length<=slots?groups.Length:slots-1;
-                foreach(string group in groups.Take(shown))strip.Children.Add(Gap(PGroupIcon(group),5));
+                foreach(string group in groups.Take(shown)){
+                    FrameworkElement mark;
+                    if(group=="GitHub"||group=="YouTube"||group=="Discord")mark=PGroupIcon(group);
+                    else mark=Catalog.Items.Where((entry,i)=>entry.Group==group&&current.Map[i]!='-')
+                        .Select(entry=>PServiceMark(entry.Title,true)).FirstOrDefault(candidate=>candidate!=null)??Glyph("\uE774",16,"sub");
+                    mark.ToolTip=group;strip.Children.Add(Gap(mark,5));
+                }
                 if(shown<groups.Length)strip.Children.Add(Gap(Txt("+"+(groups.Length-shown),12,"sub"),4));
             };
         }

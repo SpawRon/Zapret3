@@ -1,6 +1,10 @@
-﻿# Источники и изменения
+# Источники и изменения
 
 Запрет 3 — самостоятельная программа для Windows. Дизайн главного окна, группировка настроек и логика работы с пресетами вдохновлены [руководством Zapret 2 GUI](https://publish.obsidian.md/zapretwiki/Zapret2/guide).
+
+## Оболочка 3.3
+
+Элементы управления реализованы заново на WPF по открытым материалам [ZapretGUI](https://github.com/zapret-discordyoutube/zapretgui/tree/9a62930e517c5021bbfc5957a060fd4d744c1587/src) по [лицензии MIT](docs/LICENSE-ZapretGUI.txt), Copyright (c) 2025-2026 censorliber. В качестве образца использованы схема меню и названия режимов из ui/navigation и settings/ui/dpi_page.py, компоновка и индикация из presets/ui/control, поведение кнопок и строк из ui/button_motion.py, ui/widgets и profile/ui/strategy_list/motion.py. Механика запуска, доступные стратегии и диагностика относятся к «Запрету 3». В сборке нет исполняемых файлов, загрузчика или Python-модулей сторонней оболочки.
 
 ## Каталог
 

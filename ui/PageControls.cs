@@ -90,52 +90,25 @@ namespace Z3
         Button PButton(UIElement content, string label, Action click, string background = "Transparent",
                        double radius = 7, double padX = 8, double padY = 5)
         {
-            var frame = new FrameworkElementFactory(typeof(Border));
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
-            frame.SetValue(Border.PaddingProperty, new Thickness(padX, padY, padX, padY));
-            frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            frame.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-            frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            frame.AppendChild(presenter);
-            var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
-            var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Control.BorderBrushProperty, B("line")));
-            if (background == "accent") hover.Setters.Add(new Setter(OpacityProperty, .90));
-            else hover.Setters.Add(new Setter(Control.BackgroundProperty, B("raised")));
-            template.Triggers.Add(hover);
-            var focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(Control.BorderBrushProperty, B("accent")));
-            template.Triggers.Add(focus);
-            var press = new Trigger { Property = Button.IsPressedProperty, Value = true };
-            press.Setters.Add(new Setter(OpacityProperty, .72));
-            template.Triggers.Add(press);
-            var disabled = new Trigger { Property = IsEnabledProperty, Value = false };
-            disabled.Setters.Add(new Setter(OpacityProperty, .6));
-            template.Triggers.Add(disabled);
-            var style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Control.BackgroundProperty,
-                background == "Transparent" ? Brushes.Transparent : B(background)));
-            style.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
-            var b = new Button { Style = style, Template = template, Content = content,
-                Cursor = Cursors.Hand, ToolTip = label, FocusVisualStyle = null };
-            AutomationProperties.SetName(b, label);
-            b.Click += delegate { click(); };
+            var b = Tap(content, click, label, background, radius);
+            b.Padding = new Thickness(padX + 1, padY + 1, padX + 1, padY + 1);
+            b.ToolTip = label;
             return b;
         }
 
         Button PChip(string text, bool active, Action click)
         {
-            var chip = PButton(POne(text, 13, active ? "contrast" : "ink", active), text, click,
-                active ? "accent" : "card", 16, 12, 5);
+            var chip = PButton(POne(text, 13, active ? "contrast" : "ink"), text, click,
+                active ? "accent" : "control", 15, 11, 5);
             chip.MinHeight = 30;
+            chip.BorderThickness = new Thickness(1);
+            chip.BorderBrush = B(active ? "accent" : "controlLine");
             return chip;
         }
 
         TextBox PSearch(string hint, Action<string> change, string initial = "")
         {
-            var search = Field(hint, null);
+            var search = SearchField(hint, null);
             AutomationProperties.SetName(search, hint);
             search.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {

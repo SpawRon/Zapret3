@@ -22,6 +22,12 @@ namespace Z3 {
    [DataMember(EmitDefaultValue=false)] public int Http;
    [DataMember(EmitDefaultValue=false)] public int Udp;
    [DataMember(EmitDefaultValue=false)] public int Limit;
+   // Optional. Voice is scoped to an approved list of applications and protocol payloads.
+   [DataMember(EmitDefaultValue=false)] public int Voice;
+   [DataMember(EmitDefaultValue=false)] public string VoiceApps;
+   // Non-empty means native per-host adaptive HTTPS. Only integer catalog indices cross IPC.
+   [DataMember(EmitDefaultValue=false)] public string Orchestra;
+   [DataMember(EmitDefaultValue=false)] public int Threshold;
    public Preset Copy(){return (Preset)MemberwiseClone();}
    public Preset(string name, bool all, bool quic, int strategy){
      Name=name; All=all; Quic=quic; Strategy=strategy; Extra=Exclude="";
@@ -158,6 +164,7 @@ namespace Z3 {
      new Strategy("Один повтор","fake:blob=fake_default_quic:repeats=1"),
      new Strategy("Пять повторов","fake:blob=fake_default_quic:repeats=5")
    };
+   public static readonly string[] VoiceNames={"Выключено","Обычный","Мягкий","Усиленный"};
    public static readonly string[] Names=Tls.Select(s=>s.Name).ToArray();
    public static readonly string[] Tips=Tls.Select(s=>s.Tip).ToArray();
    public static readonly string[] HttpNames=Http.Select(s=>s.Name).ToArray();

@@ -9,6 +9,8 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Z3
@@ -85,14 +87,6 @@ namespace Z3
             Check(all.Contains("--filter-applist=vpn --new --filter-app-status=unknown --new --filter-tcp"), "VPN priority");
             Check(!all.Contains("cannot"), "ignore name in command");
 
-            var commands = new HashSet<string>();
-            foreach (int i in Enumerable.Range(0, Catalog.Names.Length))
-            {
-                p.Strategy = i;
-                Check(commands.Add(Profiles.Build(p)), "unique strategy " + i);
-            }
-            Check(commands.Count == 8, "eight strategies");
-
             p.Strategy = 0;
             p.Set(0, '5');
             p.Set(1, '-');
@@ -124,8 +118,12 @@ namespace Z3
             {
                 a => a.Map = null, a => a.Map = "x", a => a.Set(0, '@'), a => a.Set(0, '8'),
                 a => a.Name = " ", a => a.Name = "a\nb", a => a.Name = new string('z', 49),
-                a => a.Strategy = -1, a => a.Strategy = 8, a => a.Extra = "bad",
-                a => a.Exclude = "#example.org"
+                a => a.Strategy = -1, a => a.Strategy = Catalog.Names.Length, a => a.Extra = "bad",
+                a => a.Exclude = "#example.org", a => a.Set(0, '\u0100'), a => a.Set(0, '\uffff'),
+                a => a.Http = -1, a => a.Http = Catalog.HttpNames.Length,
+                a => a.Udp = -1, a => a.Udp = Catalog.UdpNames.Length,
+                a => a.Limit = -1, a => a.Limit = 33, a => a.OnlyApps = true,
+                a => a.Apps = "@apps.exe", a => a.Rules = "3 --new"
             })
             {
                 var copy = p.Copy();
@@ -135,17 +133,230 @@ namespace Z3
             }
         }
 
+        private static void Strategies()
+        {
+            string[] previous = {
+                "multidisorder:pos=1,midsld", "multisplit:pos=midsld",
+                "multisplit:pos=2,sniext+1,host+1,endhost-1", "multidisorder:pos=sniext+1,host+1",
+                "multisplit:pos=2", "multisplit:pos=host+1", "multidisorder:pos=2", "multisplit:pos=sld,endsld"
+            };
+            Check(Catalog.Items.Length == 25 && Catalog.Names.Length >= 32, "service and strategy catalogs");
+            Check(Catalog.Names.Length == Catalog.Tips.Length && Catalog.Tips.All(t => !string.IsNullOrWhiteSpace(t)) &&
+                Catalog.Names.Distinct().Count() == Catalog.Names.Length, "unique names and complete tips");
+            Reject<ArgumentOutOfRangeException>(() => Catalog.Encode(-1), "negative map index");
+            Reject<ArgumentOutOfRangeException>(() => Catalog.Encode(Catalog.Names.Length), "map upper bound");
+            Check(Catalog.Decode('-') == -1 && Catalog.Decode('x') == -1, "reserved map symbols");
+
+            var commands = new HashSet<string>();
+            const string marker = @"(?:-?\d+|(?:host|endhost|sld|endsld|midsld|sniext)(?:[+-]\d+)?)";
+            var allowed = new Regex(@"\A(?:multisplit|multidisorder|multidisorder_legacy):pos=" +
+                marker + "(?:," + marker + @")*\z");
+            for (int i = 0; i < Catalog.Names.Length; i++)
+            {
+                char code = Catalog.Encode(i);
+                Check(Catalog.Decode(code) == i, "map round trip " + i);
+                if (i < previous.Length)
+                    Check(code == '0' + i && Catalog.TlsSetting(i) == previous[i], "stable 3.0 index " + i);
+                Check(allowed.IsMatch(Catalog.TlsSetting(i)), "only documented TLS positions " + i);
+
+                var p = new Preset("Test", true, false, i);
+                string command = Profiles.Build(p);
+                Check(commands.Add(command) && command.Contains("--lua-desync=" + Catalog.TlsSetting(i) + " "),
+                    "unique global strategy " + i);
+                p = Selection();
+                p.Set(0, code);
+                Check(Profiles.Build(p).Contains("--lua-desync=" + Catalog.TlsSetting(i) + " "), "service " + i);
+            }
+        }
+
+        private static void AppLists()
+        {
+            Check(Profiles.NormalizeApps(null) == "", "optional applications");
+            Check(Profiles.NormalizeApps(" FIREFOX.EXE,win_2.exe\r\n app-3.beta.exe\tFirefox.exe") ==
+                "firefox.exe,win_2.exe,app-3.beta.exe", "application canonicalization");
+            foreach (string input in new[]
+            {
+                "@list.exe", "--new.exe", "--new", "foo.exe=bar.exe", "foo.exe|bar.exe", "a.exe;evil.exe",
+                "a.exe\0", "a.exe\".exe", "bad.*.exe", "pаth.exe", "тест.exe", "K.exe", "a..b.exe",
+                ".exe", ".file.exe", "shell.cmd", "app.exe --lua-init=file", @"C:\apps\app.exe",
+                "other/user.exe", "..\\app.exe", new string('a',252) + ".exe", new string(',',4097)
+            })
+                Reject<ArgumentException>(() => Profiles.NormalizeApps(input), "invalid executable name " + input);
+            var p = new Preset("Test", true, true, 0) { OnlyApps = true, Apps = " ,\n " };
+            Check(Profiles.Validate(p) != null, "empty allow list");
+            p.Apps = "Firefox.exe,OPENVPN.EXE";
+            string[] rules = SplitProfiles(p);
+            Check(rules[0].Contains("--applist=custom:firefox.exe,openvpn.exe") &&
+                rules[0].EndsWith("--filter-applist=vpn") && rules[1] == "--filter-app-status=unknown" &&
+                rules[2] == "--filter-applist=custom --filter-applist-neg=1", "VPN and unknown bypass before allow list");
+            p.OnlyApps = false;
+            Check(SplitProfiles(p)[2] == "--filter-applist=custom", "deny list");
+        }
+
+        private static string[] SplitProfiles(Preset p)
+        {
+            return Profiles.Build(p).Split(new[] { " --new " }, StringSplitOptions.None);
+        }
+
+        private static void DomainRules()
+        {
+            Check(Profiles.NormalizeRules(null) == "" && Profiles.NormalizeRules(" \r\n\t") == "", "optional rules");
+            Check(Profiles.NormalizeRules(" 12\tпример.рф, A.org, a.org\r\n\n0 b.org ") ==
+                "12 xn--e1afmkfd.xn--p1ai,a.org\n0 b.org", "rule canonicalization");
+            string twelve = string.Join("\n", Enumerable.Range(1,12).Select(i => i + " d" + i + ".org"));
+            Check(Profiles.NormalizeRules(twelve) == twelve, "twelve rules");
+            foreach (string input in new[]
+            {
+                "-1 a.org", "+1 a.org", "1.0 a.org", "1\0 a.org", "2,example.org", "2", "2 , ,",
+                "0 @file", "1 --new", "2 foo.org --filter-tcp=9000", "2 bad/name.org", "2 *.org", "0 1.2.3.4",
+                "1 example.org\n--new", "2 foo.org\rno-index.org", Catalog.Names.Length + " example.org",
+                "4294967296 a.org", twelve + "\n1 extra.org", new string(' ',4097),
+                "1 " + string.Join(",", Enumerable.Range(0,200).Select(i => "пример" + i + ".рф"))
+            })
+                Reject<ArgumentException>(() => Profiles.NormalizeRules(input), "invalid domain rule");
+
+            var p = Selection();
+            p.Quic = true;
+            p.Rules = "0 youtube.com,sub.youtube.com\n5 sub.hidden.org";
+            p.Exclude = "hidden.org";
+            Check(Profiles.Validate(p) != null, "excluded-only rules do not enable a profile");
+            p.Rules += "\n30 images.example.org\n10 example.org\n30 docs.test.org\n2 sub.example.org";
+            string[] rules = SplitProfiles(p);
+            Check(rules.Length == 7 && rules[2].StartsWith("--hostlist-domains=hidden.org") &&
+                rules[3].Contains("=images.example.org ") && rules[3].Contains(Catalog.TlsSetting(30)) &&
+                rules[4].Contains("=example.org ") && rules[4].Contains(Catalog.TlsSetting(10)) &&
+                rules[5].Contains("=docs.test.org "), "custom order, repeated index and shadowed child");
+            Check(rules[6].Contains("--hostlist-domains=images.example.org,example.org,docs.test.org "),
+                "QUIC includes only enabled custom domains");
+
+            p.Set(1, Catalog.Encode(28));
+            p.Rules = "5 m.youtube.com";
+            p.Extra = "other.org";
+            rules = SplitProfiles(p);
+            Check(rules[3].Contains("=m.youtube.com ") && rules[4].Contains("=youtube.com,") &&
+                rules[4].Contains(Catalog.TlsSetting(28)) && rules[5].Contains("=other.org ") &&
+                rules[6].Contains("m.youtube.com"), "custom before built-in before extra");
+            p.All = true;
+            rules = SplitProfiles(p);
+            Check(rules[3].Contains("=m.youtube.com ") && rules[4].Contains("=youtube.com,") &&
+                !rules[5].Contains("--hostlist") && !rules[6].Contains("--hostlist"), "custom before blanket rule");
+        }
+
+        private static void ProtocolOptions()
+        {
+            var p = new Preset("Test", true, true, 0) { Rules = "12 example.org" };
+            p.Set(0, Catalog.Encode(15));
+            var variants = new HashSet<string>();
+            for (int i = 0; i < Catalog.HttpNames.Length; i++)
+            {
+                p.Http = i;
+                string cmd = Profiles.Build(p);
+                Check(variants.Add(cmd), "HTTP variant " + i);
+                Check(i == 3 ? cmd.Contains("--wf-tcp-out=443 ") && !cmd.Contains("http") :
+                    cmd.Contains("--payload=http_req --lua-desync=" + Catalog.HttpSetting(i)), "HTTP mode " + i);
+            }
+            p.Http = 0;
+            int[] repeats = { 3, 1, 5 };
+            Check(Catalog.UdpNames.Length == repeats.Length, "QUIC catalog");
+            for (int i = 0; i < repeats.Length; i++)
+            {
+                p.Udp = i;
+                Check(Profiles.Build(p).EndsWith("fake:blob=fake_default_quic:repeats=" + repeats[i]), "QUIC " + i);
+            }
+            Check(!Profiles.Build(p).Contains("--out-range"), "unlimited by default");
+            foreach (int n in new[] { 1, 32 })
+            {
+                p.Limit = n;
+                var profiles = SplitProfiles(p);
+                Check(profiles.Length == 6 && profiles.Take(2).All(r => !r.Contains("--out-range")) &&
+                    profiles.Skip(2).All(r => r.Contains("--out-range=-d" + n + " --payload=")),
+                    "outgoing data limit per active profile " + n);
+            }
+        }
+
         private static object SessionMethod(string name, params object[] parameters)
         {
             return typeof(Session).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)
                 .Invoke(null, parameters);
         }
 
+        private static void CorruptPackets(MemoryMappedFile map)
+        {
+            using (var view = map.CreateViewAccessor())
+            {
+                var data = new byte[view.ReadInt32(0)];
+                view.ReadArray(sizeof(int), data, 0, data.Length);
+                string body = Encoding.UTF8.GetString(data);
+                Check(!body.Contains("Private") && !body.Contains("--lua-") && !body.Contains("--wf-") &&
+                    !body.Contains(".lua"),
+                    "data only, no name or commands in IPC");
+                string[] fields = body.Split(new[] { '\n' }, 13);
+                foreach (var bad in new Dictionary<int, string> {
+                    { 0, "Z3.1" }, { 1, "true" }, { 2, "2" }, { 3, "2147483648" },
+                    { 4, new string('8', Catalog.Items.Length) }, { 5, "a.org --new" }, { 6, "evil.com:80" },
+                    { 7, "01" }, { 8, "@file.exe" }, { 9, "-1" }, { 10, "4" }, { 11, "33" },
+                    { 12, "0 x.org\n--new" }
+                })
+                {
+                    var changed = (string[])fields.Clone();
+                    changed[bad.Key] = bad.Value;
+                    byte[] bytes = Encoding.UTF8.GetBytes(string.Join("\n", changed));
+                    view.Write(0, bytes.Length);
+                    view.WriteArray(sizeof(int), bytes, 0, bytes.Length);
+                    Reject<InvalidDataException>(() => SessionPacket.Read(map), "tampered IPC field " + bad.Key);
+                }
+                view.Write(0, data.Length);
+                data[data.Length - 1] = 0xff;
+                view.WriteArray(sizeof(int), data, 0, data.Length);
+                Reject<InvalidDataException>(() => SessionPacket.Read(map), "invalid UTF-8");
+                view.Write(0, int.MaxValue);
+                Reject<InvalidDataException>(() => SessionPacket.Read(map), "oversized IPC");
+                view.Write(0, -1);
+                Reject<InvalidDataException>(() => SessionPacket.Read(map), "negative IPC");
+                view.Write(0, 7);
+                Reject<InvalidDataException>(() => SessionPacket.Read(map), "truncated IPC");
+            }
+        }
+
+        private static string FullList(string suffix, int prefixLength)
+        {
+            // 128 entries of 31 characters + 127 commas, adjust the first
+            // entry so that the field including its prefix is exactly 4096.
+            return string.Join(",", Enumerable.Range(0, 128).Select(i =>
+                i.ToString("D3") + new string('a', 28 - suffix.Length + (i == 0 ? 1 - prefixLength : 0)) + suffix));
+        }
+
+        private static void PacketBounds(MemoryMappedFile map)
+        {
+            var p = new Preset("Large", true, true, 31)
+            {
+                Extra = FullList(".extra.org", 0), Exclude = FullList(".exclude.org", 0),
+                Apps = FullList(".exe", 0), Rules = "31 " + FullList(".rules.org", 3),
+                OnlyApps = true, Limit = 32, Http = 6, Udp = 2,
+                Map = new string(Catalog.Encode(31), Catalog.Items.Length)
+            };
+            SessionPacket.Write(map, p);
+            Preset read = SessionPacket.Read(map);
+            Check(read.Extra.Length == 4096 && read.Exclude.Length == 4096 &&
+                read.Apps.Length == 4096 && read.Rules.Length == 4096 &&
+                Profiles.Build(p) == Profiles.Build(read), "complete maximum-size UTF-8 packet");
+
+            p.All = false;
+            for (int i = 0; i < p.Map.Length; i++) p.Set(i, Catalog.Encode(i));
+            Check(Profiles.Validate(p) != null, "Windows command too long when all lists are expanded");
+            Reject<InvalidDataException>(() => SessionPacket.Write(map, p), "validate before IPC write");
+        }
+
         private static void Ipc()
         {
             Guid sessionId = Guid.NewGuid(); string prefix = SessionPacket.Prefix(sessionId);
-            var p = new Preset("Private", false, true, 6) { Extra = "пример.рф", Exclude = "discord.com" };
+            var p = new Preset("Private", false, true, 6)
+            {
+                Extra = "пример.рф", Exclude = "discord.com", Apps = "App.exe\r\nFoo.exe,app.exe",
+                OnlyApps = true, Rules = "12 a.org, A.org\r\n31 пример.рф", Http = 5, Udp = 1, Limit = 16
+            };
             p.Set(1, '4');
+            p.Set(7, Catalog.Encode(29));
             using (var user = WindowsIdentity.GetCurrent())
             using (var map = (MemoryMappedFile)SessionMethod("NewMap", prefix + ".preset", user.User))
             {
@@ -159,15 +370,13 @@ namespace Z3
                 SessionPacket.Write(map, p);
                 Preset read = SessionPacket.Read(map);
                 Check(read.Name != p.Name && Profiles.Build(read) == Profiles.Build(p), "IPC round trip");
-                using (var view = map.CreateViewAccessor())
-                {
-                    view.Write(0, int.MaxValue);
-                    Reject<InvalidDataException>(() => SessionPacket.Read(map), "oversized IPC");
-                    view.Write(0, -1);
-                    Reject<InvalidDataException>(() => SessionPacket.Read(map), "negative IPC");
-                    view.Write(0, 7);
-                    Reject<InvalidDataException>(() => SessionPacket.Read(map), "truncated IPC");
-                }
+                Check(read.Map == p.Map && read.Apps == "app.exe,foo.exe" &&
+                    read.Rules == "12 a.org\n31 xn--e1afmkfd.xn--p1ai", "canonical UTF-8 snapshot");
+                CorruptPackets(map);
+                PacketBounds(map);
+                var legacy = new Preset("Legacy", true, false, 0);
+                SessionPacket.Write(map, legacy);
+                Check(Profiles.Build(legacy) == Profiles.Build(SessionPacket.Read(map)), "3.0 profile through IPC");
 
                 using (var stop = (EventWaitHandle)SessionMethod("NewEvent", prefix + ".stop", user.User,
                     EventWaitHandleRights.Synchronize))
@@ -288,7 +497,10 @@ namespace Z3
                 using(var map = MemoryMappedFile.OpenExisting(prefix + ".preset", MemoryMappedFileRights.Read))
                 {
                     var p = SessionPacket.Read(map);
-                    if (p.Strategy!=6 || p.Map[1]!='4' || p.Exclude!="discord.com" || stop.WaitOne(0)) return 3;
+                    if (p.Strategy != 6 || p.Map[1] != '4' || p.Exclude != "discord.com" || stop.WaitOne(0) ||
+                        Catalog.Decode(p.Map[7]) != 29 || !p.OnlyApps || p.Apps != "app.exe,foo.exe" ||
+                        p.Http != 5 || p.Udp != 1 || p.Limit != 16 ||
+                        p.Rules != "12 a.org\n31 xn--e1afmkfd.xn--p1ai") return 3;
                     return ready.Set()?0:4;
                 }
             }
@@ -308,6 +520,10 @@ namespace Z3
                     "x64 " + pair.Key);
             Domains();
             Rules();
+            Strategies();
+            AppLists();
+            DomainRules();
+            ProtocolOptions();
             Ipc();
             Staging();
             using (var child = new Child(Assembly.GetExecutingAssembly().Location, "--nested-job"))

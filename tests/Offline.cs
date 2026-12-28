@@ -33,6 +33,21 @@ namespace Z3 {
        }
        data.Light=false;previewMissing=false;Go("home");
        check(!Locked&&!testing&&!installing,"no startup actions");
+       check(VisibleRoutes().SequenceEqual(new[]{"home","presets","profiles","mode","dns","hosts","proxy","check","analysis","style","logs","about"}),"default navigation order");
+       check(!VisibleRoutes().Contains("orchestra")&&Matches("Оркестратор").Any(n=>n[0]=="orchestra"),"conditional search");
+       check(Matches("журнал").Any(n=>n[0]=="logs")&&Matches("Discord и голос").Any(n=>n[0]=="discord"),"renamed routes searchable");
+       string originalPool=current.Orchestra;
+       Go("mode");PickMethod(true);
+       check(page=="orchestra"&&AutoMode&&VisibleRoutes().Take(3).SequenceEqual(orchestraMenu)&&phase==Phase.Off,"orchestra method, no startup");
+       string autoPool=current.Orchestra;
+       Go("check");check(VisibleRoutes().Contains("orchsites")&&!VisibleRoutes().Contains("profiles"),"method retained on tools");
+       Go("mode");PickMethod(false);
+       check(page=="home"&&current.Orchestra==originalPool&&phase==Phase.Off,"manual method");
+       PickMethod(true);check(current.Orchestra==autoPool,"pool retained on toggle");
+       PickMethod(false);
+       check(!MotionAllowed(),"static preview");
+       data.DisableMotion=true;Go("style");check(!MotionAllowed(),"reduced motion");data.DisableMotion=false;
+       Go("home");
        search.Text="YouTube";check(results.Visibility==Visibility.Visible,"search");
        PFind("profiles","YouTube");check(page=="profiles"&&pQuery=="YouTube","handoff");
        PFind("presets","Мои пресеты");check(page=="presets"&&pPresetQuery=="","handoff reset");
@@ -139,6 +154,14 @@ namespace Z3 {
          string zip=Environment.GetEnvironmentVariable("Z3_TEST_ARCHIVE");
          if(!string.IsNullOrEmpty(zip)){
             using(var stream=File.OpenRead(zip))Engine.Install(stream,dir);
+            Check(Session.CheckEngine(dir)==null,"offline preflight");
+            var sample=Path.Combine(dir,"sample-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(sample,"engine"));
+            Check(Session.CheckEngine(sample)!=null,"reject missing core before elevation");
+            var changed=Path.Combine(sample,"engine",Payload.Files.Keys.First());
+            File.WriteAllText(changed,"test");
+            Check(Session.CheckEngine(sample).Contains("сумма"),"reject altered core before elevation");
+            File.Delete(changed);Directory.Delete(Path.Combine(sample,"engine"));Directory.Delete(sample);
             var stage=Path.Combine(dir,"staged-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             System.Reflection.Assembly.LoadFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Zapret3.Core.exe")).GetType("Z3.Worker").GetMethod("Stage",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).Invoke(null,new object[]{Path.Combine(dir,"engine"),stage});

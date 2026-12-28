@@ -124,7 +124,7 @@ namespace Z3
             request.CookieContainer = null;
             request.Proxy = proxy == null ? null : new WebProxy(proxy, false);
             request.CachePolicy = new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
-            request.UserAgent = "Zapret3/3.2";
+            request.UserAgent = "Zapret3/3.3";
             request.MaximumResponseHeadersLength = 32;
             request.ReadWriteTimeout = request.Timeout = Deadline;
             if (!gateway) request.KeepAlive = false;

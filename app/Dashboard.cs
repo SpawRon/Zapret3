@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 
 namespace Z3 {
  internal partial class Shell {
-    bool DashboardMotion { get {return !preview&&!data.DisableMotion&&SystemParameters.ClientAreaAnimation;} }
+    bool DashboardMotion { get {return MotionAllowed();} }
 
     // Keep each row aligned, without an orphan fifth tile at intermediate widths.
     sealed class HomeTiles : Panel {
@@ -165,8 +165,8 @@ namespace Z3 {
         page.Unloaded+=delegate{StateChanged-=update;timer.Stop();};
     }
     FrameworkElement HomePage(){
-        var h=Stack(Gap(Txt("Управление Запрет 3",28,"ink",true),0,0,0,15),
-            Gap(Txt("Настройка и запуск Запрет 3. В «Мои пресеты» выбери пресет, а в «Профили пресета» настрой сайты и стратегии.",14),0,0,0,17),
+        var h=Stack(Gap(Txt("Управление Zapret 2",28,"ink",true),0,0,0,15),
+            Gap(Txt("Настройка и запуск Zapret 2. В «Мои пресеты» выбери пресет, а в «Профили пресета» настрой сайты и стратегии.",14),0,0,0,17),
             HasEngine()?null:EnginePanel(),RunPanel());
         if(proxy)h.Children.Add(Gap(Row(Txt("В Windows включён прокси. Браузер может использовать другое подключение.",13,"warn"),Btn("Подробнее",()=>Go("proxy"))),0,9));
         bool voice=current.Count==0&&!current.All&&string.IsNullOrWhiteSpace(current.Extra)&&string.IsNullOrWhiteSpace(current.Rules)&&current.Voice>0;
@@ -206,6 +206,7 @@ namespace Z3 {
         p.Children.Add(Setting("\uE793","Светлая тема","Переключить оформление всех разделов.",Switch(data.Light,v=>{data.Light=v;Save();Paint();})));
         p.Children.Add(Setting("\uE700","Компактное меню","Скрыть подписи в боковой панели.",Switch(data.Compact,v=>{data.Compact=v;Save();Paint();})));
         p.Children.Add(Setting("\uE8EF","Компактная главная","Скрыть описания быстрых действий и уменьшить отступы.",Switch(data.CompactCards,v=>{data.CompactCards=v;Save();Paint();})));
+        p.Children.Add(Setting("\uE7C1","Анимации","Переходы между страницами, подсветка кнопок и движение на главной. Учитывается настройка Windows.",Switch(!data.DisableMotion,v=>{data.DisableMotion=!v;Save();Paint();})));
         p.Children.Add(Section("Акцент"));
         var colors=new[]{"Бирюза","Синий","Сиреневый","Мята"};
         var choices=new WrapPanel();
@@ -257,7 +258,7 @@ namespace Z3 {
         return missing.Count==0?"Проверены модуль и 7 файлов ядра. Контрольные суммы совпадают.":"Отсутствуют или изменены файлы "+string.Join(", ",missing)+".";
     }
     FrameworkElement AboutPage(){
-        return Stack(Heading("О программе"),Box(Line(Gap(Bird(82),0,0,20),Stack(Txt("Запрет 3",24,"ink",true),Txt("Версия 3.2.0  ·  Windows x64  ·  winws2 v1.0.9",14,"sub"))),20),
+        return Stack(Heading("О программе"),Box(Line(Gap(Bird(82),0,0,20),Stack(Txt("Запрет 3",24,"ink",true),Txt("Версия 3.3.0  ·  Windows x64  ·  winws2 v1.0.9",14,"sub"))),20),
           Section("Компоненты и данные"),
           Setting("\uEA18","Проверка комплекта",verifyNote==""?"Сверить сетевой модуль и файлы официального ядра с SHA-256 этой сборки.":verifyNote,
              Btn("Проверить файлы",delegate{verifyNote=VerifyFiles(AppDomain.CurrentDomain.BaseDirectory);Log(verifyNote);RefreshPage();})),

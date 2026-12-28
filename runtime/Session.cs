@@ -76,6 +76,29 @@ namespace Z3
             }
         }
 
+        // Give a precise error before asking for elevation. The elevated worker
+        // independently verifies the exact bytes it stages, including on restart.
+        internal static string CheckEngine(string directory)
+        {
+            string root = Path.Combine(directory, "engine");
+            if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+                return "Проверь папку engine рядом с приложением. Установить ядро можно на главной.";
+            foreach (var item in Payload.Files)
+            {
+                string path = Path.Combine(root, item.Key);
+                if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    return "Не найден обычный файл ядра " + item.Key + ". Проверь комплект в разделе «О программе».";
+                using (var stream = File.OpenRead(path))
+                using (var sha = SHA256.Create())
+                {
+                    if (stream.Length > 8 * 1024 * 1024 ||
+                        BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") != item.Value)
+                        return "Не совпала контрольная сумма " + item.Key + ". Установи оригинальное ядро в чистую папку.";
+                }
+            }
+            return null;
+        }
+
         private string Launch()
         {
             string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Zapret3.Core.exe");
@@ -91,6 +114,8 @@ namespace Z3
                     return "Контрольная сумма Zapret3.Core.exe не совпала. Распакуй сборку заново.";
                 if (cancelled) return null;
 
+                string problem = CheckEngine(AppDomain.CurrentDomain.BaseDirectory);
+                if (problem != null || cancelled) return problem;
                 Guid id = Guid.NewGuid();
                 string prefix = SessionPacket.Prefix(id);
                 using (var user = WindowsIdentity.GetCurrent())

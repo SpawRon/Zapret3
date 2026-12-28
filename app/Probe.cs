@@ -90,7 +90,7 @@ namespace Z3 {
                     result.Tls=sw.ElapsedMilliseconds-result.Dns-result.Tcp;
                     stage="HTTP";
                     var bytes=Encoding.ASCII.GetBytes("HEAD "+url.PathAndQuery+" HTTP/1.1\r\nHost: "+url.Host+
-                        "\r\nUser-Agent: Zapret3/3.2\r\nConnection: close\r\n\r\n");
+                        "\r\nUser-Agent: Zapret3/3.3\r\nConnection: close\r\n\r\n");
                     var sent=ssl.BeginWrite(bytes,0,bytes.Length,null,null);
                     Wait(sent,sw,10500,cancel);ssl.EndWrite(sent);
                     var reply=new byte[512];int length=0;

@@ -53,7 +53,7 @@ namespace Z3 {
             if(link.Scheme!="https"||!link.IsDefaultPort||!(link.Host=="github.com"||link.Host=="release-assets.githubusercontent.com"||link.Host=="objects.githubusercontent.com"))
                 throw new InvalidDataException("Перенаправление за пределы GitHub отменено.");
             var r=(HttpWebRequest)WebRequest.Create(link);
-            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.2";
+            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.3";
             using(var response=(HttpWebResponse)r.GetResponse()){
                 if((int)response.StatusCode>=300&&(int)response.StatusCode<400){
                     link=new Uri(link,response.Headers[HttpResponseHeader.Location]);continue;
@@ -83,7 +83,12 @@ namespace Z3 {
         var pick=Btn("Выбрать ZIP",()=>InstallEngine(false),false,"\uE8B7");
         download.IsEnabled=pick.IsEnabled=!installing;
         var a=Line(download,Gap(pick,8));
+        string dir=AppDomain.CurrentDomain.BaseDirectory;
+        string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Zapret3");
+        bool other=!preview&&!String.Equals(dir.TrimEnd('\\'),local,StringComparison.OrdinalIgnoreCase)&&
+           File.Exists(Path.Combine(local,"Zapret3.exe"))&&Payload.Files.Keys.All(k=>File.Exists(Path.Combine(local,"engine",k)));
         return Gap(Box(Stack(Txt(installing?"Проверяем файлы…":"Для запуска нужно ядро Zapret 2",16,"ink",true),
+           other?Gap(Txt("В установленной копии ядро уже есть. Закрой это окно и открой «Запрет 3» из меню «Пуск». Для отдельной копии используй кнопки ниже.",13),0,6):null,
            Gap(Txt("Оригинальный архив bol-van v1.0.9 · 9,5 МБ. Устанавливаются 7 файлов из архива после проверки SHA-256.",13,"sub"),0,6,0,12),a),16,"active"),0,0,0,12);
     }
     void InstallEngine(bool online){

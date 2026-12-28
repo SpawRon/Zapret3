@@ -78,7 +78,7 @@ namespace Z3 {
           Gap(Box(Stack(Txt(phase==Phase.Running?"Сейчас заполняется колонка «С модулем»":"Проверка без модуля",15,"ink",true),
               Gap(Txt("Запросы идут без системного прокси и могут раскрыть сайтам твой IP. Отметь нужные сайты. Сначала проверь сайты без модуля, затем запусти его и повтори проверку.",13,"sub"),0,6)),16,"active"),0,18,0,15),
           Gap(CheckRow(Txt("Сайт",13,"sub",true),Txt("Без модуля",13,"sub",true),Txt("С модулем",13,"sub",true)),15,0,15,7));
-        p.Children.Insert(2,Gap(Row(Txt("Попробовать несколько стратегий и выбрать рабочую?",14),Btn("Подбор стратегий",()=>Go("scan"),false,"\uE9D9")),0,12));
+        p.Children.Insert(2,Gap(new WrapPanel{Children={Gap(Btn("Подбор стратегий",()=>Go("scan"),false,"\uE9D9"),0,0,8,4),Btn("Discord и голос",()=>Go("discord"),false,"\uE720")}},0,12));
         if(phase==Phase.Running && !string.IsNullOrEmpty(current.Apps)){
             bool listed=Profiles.NormalizeApps(current.Apps).Split(',').Contains("zapret3.exe");
             if(listed!=current.OnlyApps)p.Children.Insert(2,Gap(Txt("Запрет 3 исключён фильтром программ. Эти замеры пройдут без обработки, даже если модуль запущен.",13,"warn"),0,12));

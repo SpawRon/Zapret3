@@ -49,13 +49,14 @@ namespace Z3
             var root = PStack(PGap(Row(trail, details), bottom: 8),
                 Row(title, on), PGap(Txt(service.Hosts.Replace(",", "   ·   "), 13, "sub"), bottom: 14, top: 4));
             if (Locked) root.Children.Add(PGap(PLock(), bottom: 12));
-            string name = Catalog.Names[current.Strategy];
+            bool dynamicPool = !string.IsNullOrEmpty(current.Orchestra);
+            string name = dynamicPool ? "Оркестратор" : Catalog.Names[current.Strategy];
             var inherit = PButton(Line(PGap(PIcon("\uE8B7", "accent"), 9), POne("Как в пресете  ·  " + name, 13, "ink", true)),
                 "Наследовать стратегию пресета", () => PChange(p => p.Set(pItem, 'x')),
                 code == 'x' ? "active" : "card", 7, 12, 8);
             inherit.ToolTip = "Использовать общую стратегию, даже если она изменится";
             var state = code == '-' ? "Выбери стратегию, чтобы включить профиль." :
-                code == 'x' ? "Включена стратегия по умолчанию." : "Своя стратегия HTTPS  ·  " + Catalog.Names[Catalog.Decode(code)];
+                code == 'x' ? (dynamicPool?"Автовыбор по хосту.":"Включена стратегия по умолчанию.") : "Своя стратегия HTTPS  ·  " + Catalog.Names[Catalog.Decode(code)];
             root.Children.Add(PGap(PStrip(PEditable(inherit), POne(state, 13, "sub")), bottom: 9));
 
             root.Children.Add(PStrategyPicker(pServiceSearch, Catalog.Decode(code),
@@ -110,7 +111,8 @@ namespace Z3
                     tabs.Children.Add(PGap(chip, 6, 6));
                 }
                 var tiles = new PColumns(3, 300, 6);
-                foreach (int id in lists[search.Tab])
+                foreach (int id in lists[search.Tab].OrderByDescending(i =>
+                    string.Equals(Catalog.Names[i],(search.Text??"").Trim(),StringComparison.OrdinalIgnoreCase)))
                 {
                     if (!PMatches(Catalog.Names[id] + " " + Catalog.Tips[id], search.Text)) continue;
                     tiles.Children.Add(PStrategyCard(id, selected == id, choose, search.Tab == 1 ? used[id] : 0));

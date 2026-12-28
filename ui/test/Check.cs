@@ -42,7 +42,8 @@ namespace Z3
 
         static Button ButtonBy(UIElement root, string caption)
         {
-            var b = Walk<Button>(root).FirstOrDefault(t => AutomationProperties.GetName(t).StartsWith(caption));
+            var b = Walk<Button>(root).FirstOrDefault(t => AutomationProperties.GetName(t)==caption) ??
+                Walk<Button>(root).FirstOrDefault(t => AutomationProperties.GetName(t).StartsWith(caption));
             if (b == null) throw new Exception("Missing button " + caption);
             return b;
         }

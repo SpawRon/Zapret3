@@ -233,7 +233,9 @@ namespace Z3
             return a.Name == b.Name && a.All == b.All && a.Quic == b.Quic && a.Strategy == b.Strategy &&
                 a.Map == b.Map && a.Extra == b.Extra && a.Exclude == b.Exclude &&
                 (a.Apps ?? "") == (b.Apps ?? "") && a.OnlyApps == b.OnlyApps && (a.Rules ?? "") == (b.Rules ?? "") &&
-                a.Http == b.Http && a.Udp == b.Udp && a.Limit == b.Limit;
+                a.Http == b.Http && a.Udp == b.Udp && a.Limit == b.Limit &&
+                a.Voice == b.Voice && (a.VoiceApps ?? "") == (b.VoiceApps ?? "") &&
+                (a.Orchestra ?? "") == (b.Orchestra ?? "") && a.Threshold == b.Threshold;
         }
 
         void PRestore()

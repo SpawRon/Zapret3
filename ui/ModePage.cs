@@ -88,6 +88,9 @@ namespace Z3
                 "Обрабатывать только первые " + current.Limit + " в каждом соединении.";
             root.Children.Add(Box(PStack(Row(PStack(POne("Исходящие пакеты с данными", 14, "ink", true),
                 PGap(Txt(detail, 13, "sub"), top: 3)), number), PGap(limit, top: 8)), 12));
+            if(!string.IsNullOrEmpty(current.Orchestra))
+                root.Children.Add(PGap(Box(Row(Txt("Включён оркестратор. Для профилей без закреплённой стратегии работает пул HTTPS. Здесь можно выбрать базовый вариант на случай отключения автоматики.",13),
+                    PGap(Btn("Пул стратегий",()=>Go("orchsettings")),left:12)),14,"active"),top:12));
             root.Children.Add(PGap(POne("Стратегия HTTPS по умолчанию", 19, "ink", true), top: 20, bottom: 6));
             root.Children.Add(PGap(Txt("Для сайтов без собственной стратегии. Сейчас выбрана " +
                 Catalog.Names[current.Strategy] + ".", 13, "sub"), bottom: 13));

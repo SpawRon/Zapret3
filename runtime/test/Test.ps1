@@ -8,6 +8,7 @@ $files = @(
     'shared\Contract.cs'
     'runtime\Profiles.cs'
     'runtime\Session.cs'
+    'runtime\Metrics.cs'
     'runtime\Job.cs'
     'runtime\Worker.cs'
     'runtime\test\RuntimeTests.cs'

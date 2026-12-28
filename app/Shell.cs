@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Запрет 3")]
 [assembly: AssemblyDescription("Управление профилями Zapret 2")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 [assembly: AssemblyProduct("Запрет 3")]
 namespace Z3 {
  internal partial class Shell : Window {
@@ -33,6 +33,10 @@ namespace Z3 {
     readonly DispatcherTimer pulse=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
     readonly string[][] catalog={
         new[]{"home","Управление Запрет 3","\uE9D9",""},
+        new[]{"orchestra","Оркестратор","\uE9D9","Автоматический режим"},
+        new[]{"orchsites","Сайты и стратегии","\uE81E",""},
+        new[]{"orchsettings","Настройки оркестратора","\uE713",""},
+        new[]{"discord","Discord и голос","\uE720",""},
         new[]{"presets","Мои пресеты","\uE8B7","Настройки Запрета"},
         new[]{"live","Быстрая смена","\uE8AB",""},
         new[]{"profiles","Профили пресета","\uE768",""},
@@ -105,6 +109,8 @@ namespace Z3 {
         var popup=new Forms.ContextMenuStrip();
         popup.Items.Add("Открыть Запрет 3",null,delegate{RestoreWindow();});
         var toggle=popup.Items.Add("Запустить модуль",null,delegate{RestoreWindow();ToggleCore();});
+        popup.Items.Add("Оркестратор",null,delegate{RestoreWindow();Go("orchestra");});
+        popup.Items.Add("Discord и голос",null,delegate{RestoreWindow();Go("discord");});
         popup.Items.Add("Сменить пресет",null,delegate{RestoreWindow();Go("live");});
         popup.Items.Add("BlockCheck",null,delegate{RestoreWindow();Go("check");});
         popup.Opening+=delegate{
@@ -245,6 +251,10 @@ namespace Z3 {
         FrameworkElement content;
         switch(page){
           case "live":content=LiveSelectPage();break;
+          case "orchestra":content=OrchestraPage();break;
+          case "orchsites":content=OrchestraSitesPage();break;
+          case "orchsettings":content=OrchestraSettingsPage();break;
+          case "discord":content=DiscordPage();break;
           case "presets":content=PresetsPage();break;
           case "profiles":content=ProfilesPage();break;
           case "strategy":content=StrategyPage();break;
@@ -277,6 +287,8 @@ namespace Z3 {
         if(!Locked)session=null;
         if(!preview)proxy=ProxyOn();
         if(tray!=null)tray.Text="Запрет 3 · "+Status();
+        if(next==Phase.Running)ResetVoice();
+        OrchestraState(next);
         Log(Status()+(fault==""?"":" · "+fault));Paint();
         if(page!="home"&&page!="check")Notice("Запрет 3 · "+Status()+"  "+fault);
     }
@@ -293,6 +305,7 @@ namespace Z3 {
             session=new Session(current.Copy(),delegate(Phase state,string text){
                 if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(()=>UpdatePhase(state,text)));
             });
+            AttachMetrics(session);
             var thread=new Thread(session.Run){IsBackground=true,Name="Zapret 3 session"};
             thread.SetApartmentState(ApartmentState.STA);thread.Start();
         }catch(Exception){UpdatePhase(Phase.Error,"Не удалось открыть сеанс. Проверь комплектность файлов в разделе «О программе».");}

@@ -63,7 +63,7 @@ namespace Z3 {
                pick.IsEnabled=!selected&&trial==null&&!testing&&phase!=Phase.Stopping&&phase!=Phase.Starting;
                string scope=preset.All?"Все сайты":preset.Count+" профилей";
                if(!string.IsNullOrEmpty(preset.Apps))scope+=" · фильтр программ";
-               entries.Children.Add(Setting(selected?"\uE73E":"\uE8B7",preset.Name,scope+" · "+Catalog.Names[preset.Strategy]+(preset.Quic?" · QUIC":""),pick));
+               entries.Children.Add(Setting(selected?"\uE73E":"\uE8B7",preset.Name,scope+" · "+(OrchestraApplies(preset)?"Оркестратор":Catalog.Names[preset.Strategy])+(preset.Voice>0?" · Голос":"")+(preset.Quic?" · QUIC":""),pick));
             }
             if(entries.Children.Count==0)entries.Children.Add(Txt("Пресет не найден.",14,"sub"));
         };

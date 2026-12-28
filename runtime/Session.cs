@@ -20,6 +20,7 @@ namespace Z3
         private volatile bool cancelled;
         private volatile EventWaitHandle stop;
 
+        internal Action<int,int,int> OnMetric { get; set; }
         public Session(Preset snapshot, Action<Phase, string> report)
         {
             if (report == null) throw new ArgumentNullException("report");
@@ -93,6 +94,7 @@ namespace Z3
                 Guid id = Guid.NewGuid();
                 string prefix = SessionPacket.Prefix(id);
                 using (var user = WindowsIdentity.GetCurrent())
+                using (var stats = new Metrics(prefix, user.User))
                 using (var map = NewMap(prefix + ".preset", user.User))
                 using (var quit = NewEvent(prefix + ".stop", user.User, EventWaitHandleRights.Synchronize))
                 using (var ready = NewEvent(prefix + ".ready", user.User, EventWaitHandleRights.Modify))
@@ -113,7 +115,7 @@ namespace Z3
                     using (var worker = Process.Start(info))
                     {
                         if (worker == null) return Error(18);
-                        try { return Monitor(worker, quit, ready, advance, map); }
+                        try { return Monitor(worker, quit, ready, advance, map, stats); }
                         finally { quit.Set(); }
                     }
                 }
@@ -121,13 +123,14 @@ namespace Z3
         }
 
         private const string StopTimeout = "Ядро не подтвердило остановку. Проверь процессы Zapret3.Core и winws2.";
-        private string Monitor(Process worker, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map)
+        private string Monitor(Process worker, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map, Metrics stats)
         {
             var elapsed = Stopwatch.StartNew();
             bool running = false, stopping = false;
             string fault = null;
             while (!worker.WaitForExit(120))
             {
+                if (running) stats.Drain(OnMetric);
                 if (stopping)
                 {
                     if (elapsed.ElapsedMilliseconds > 12000) return StopTimeout;
@@ -159,6 +162,7 @@ namespace Z3
                     elapsed.Restart();
                 }
             }
+            stats.Drain(OnMetric);
             return fault ?? (cancelled ? null : Error(worker.ExitCode));
         }
 

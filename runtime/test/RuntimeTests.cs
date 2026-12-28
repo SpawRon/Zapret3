@@ -581,7 +581,7 @@ namespace Z3
             string source = Directory.CreateDirectory(Path.Combine(root, "fixture")).FullName;
             string target = Directory.CreateDirectory(Path.Combine(root, "copy")).FullName;
             string[] names = { "winws2.exe", "WinDivert64.sys", "WinDivert.dll", "cygwin1.dll",
-                "zapret-lib.lua", "zapret-antidpi.lua" };
+                "zapret-lib.lua", "zapret-antidpi.lua", "zapret-auto.lua" };
             try
             {
                 foreach (string name in names)
@@ -593,7 +593,7 @@ namespace Z3
                 }
                 File.WriteAllText(Path.Combine(source, "extra.lua"), "ignored");
                 Worker.Stage(source, target);
-                Check(Directory.GetFiles(target).Length == 6 &&
+                Check(Directory.GetFiles(target).Length == 7 &&
                     names.All(n => File.ReadAllText(Path.Combine(target, n)) == "inert fixture for " + n), "verified files only");
                 Reject<IOException>(() => Worker.Stage(source, target), "cannot overwrite staged files");
                 File.Delete(Path.Combine(target, names[0]));
@@ -666,6 +666,16 @@ namespace Z3
                     return ready.Set()?0:4;
                 }
             }
+            if (args.Length == 1 && args[0] == "--observer")
+            {
+                Console.Error.WriteLine("ignored");
+                Console.Error.WriteLine("LUA: Z3|3|3|2");
+                Console.Error.WriteLine("LUA: Z3|5|-1|0");
+                Console.Error.WriteLine("LUA: Z3|5|secret|0");
+                Console.Error.WriteLine("LUA: Z3|5|0|0");
+                Console.Error.WriteLine("LUA: Z3|1|0|30");
+                return 0;
+            }
             if (args.Length == 1 && args[0] == "--nested-job") return NestedJob();
             if (args.Length == 1 && args[0] == "--wait")
             {
@@ -685,6 +695,18 @@ namespace Z3
             Check(!Worker.OwnDriver(owned,@"C:\Program Files\Other\WinDivert64.sys",1),"preserve unrelated driver");
             Check(!Worker.OwnDriver(owned,@"C:\Program Files\Zapret3-fixture\WinDivert64.sys",0),"never stop persistent driver");
             Check(!Worker.OwnDriver(owned,null,1),"missing driver");
+            int heard = 0;
+            using(var child=new Child(Assembly.GetExecutingAssembly().Location,"--observer",line=>{
+                int type,group,choice;
+                if(Metrics.Parse(line,new[]{0,27},out type,out group,out choice)){
+                    if(type==3 && group==3 && choice==27)Interlocked.Increment(ref heard);
+                    else if(type==5 && group==-1 && choice==0)Interlocked.Increment(ref heard);
+                    else Interlocked.Add(ref heard,100);
+                }
+            })){
+                Check(child.Exited(6000),"observer test timeout");
+            }
+            Check(heard==2,"read only numeric events from the engine pipe");
             Domains();
             Rules();
             Strategies();

@@ -69,6 +69,8 @@ namespace Z3 {
          string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"checks");
          Directory.CreateDirectory(dir);
          var db=new Library();
+         Check(db.Presets.Count==33,"preset count");
+         Check(Catalog.Names.Length==48&&Catalog.HttpNames.Length==16&&Catalog.UdpNames.Length==6&&Catalog.VoiceNames.Length==4,"catalog sizes");
          Check(db.Valid(),"library");
          foreach(var p in db.Presets){
             var result=PresetFile.Parse(PresetFile.Serialize(p));
@@ -113,10 +115,23 @@ namespace Z3 {
          File.WriteAllText(legacy,"{\"Index\":0,\"Presets\":[{\"All\":true,\"Extra\":\"\",\"Exclude\":\"\",\"Name\":\"Existing\",\"Map\":\""+new string('x',25)+"\",\"Quic\":true,\"Strategy\":6}],\"Favorites\":[3],\"Working\":[0]}");
          string message;
          var migrated=Library.Read(legacy,out message);
-         Check(message==""&&migrated.Presets.Count==13&&migrated.Presets[0].Name=="Existing"&&migrated.Presets[0].Strategy==6,"3.0 migration");
+         Check(message==""&&migrated.Presets.Count==19&&migrated.Presets[0].Name=="Existing"&&migrated.Presets[0].Strategy==6,"3.0 migration");
          Check(migrated.Working.Contains(0)&&migrated.Favorites.Contains(3)&&migrated.Pinned.Count==0,"3.0 flags");
          migrated.Write(legacy);
-         Check(Library.Read(legacy,out message).Presets.Count==13,"migration once");
+         Check(Library.Read(legacy,out message).Presets.Count==19,"migration once");
+         Check(VoiceRoute.Name("bridge.discord.media:2053")=="bridge.discord.media","voice server");
+         foreach(string bad in new[]{"localhost","127.0.0.1","discord.media","bad.discord.media:80","evil.discord.media/inject","a.b.discord.media","@discord.media","x.discord.media.evil","a\\b.discord.media"})
+             Check(VoiceRoute.Name(bad)==null,"reject untrusted voice host");
+         Check(!VoiceRoute.Public(System.Net.IPAddress.Loopback)&&!VoiceRoute.Public(System.Net.IPAddress.IPv6Loopback),"loopback");
+         int kind,group,id;
+         Check(Metrics.Parse("Z3|2|3|2",new[]{0,27},out kind,out group,out id)&&kind==2&&group==3&&id==27,"native switching");
+         Check(!Metrics.Parse("Z3|3|3|14",new[]{0,27},out kind,out group,out id),"reject bad event");
+         Check(Metrics.Parse("Z3|4|-1|0",new int[0],out kind,out group,out id),"STUN starts");
+         var v31=new Library{Edition=31,Presets=Library.Defaults().Take(27).ToList(),Index=2,Pinned=new List<int>{2,4}};
+         v31.Presets[2].Name="Retain choice";
+         string file31=Path.Combine(dir,"v31.json");v31.Write(file31);
+         var v32=Library.Read(file31,out message);
+         Check(v32.Index==2&&v32.Presets.Count==33&&v32.Pinned.Contains(4)&&v32.Presets[2].Name=="Retain choice","preserve 3.1");
          string cfg=Path.Combine(dir,"settings.json");db.Write(cfg);db.Index=1;db.Write(cfg);
          string msg;Check(Library.Read(cfg,out msg).Index==1,"saved");
          File.WriteAllText(cfg,"{");Check(Library.Read(cfg,out msg).Index==0&&msg!="","backup");
@@ -127,7 +142,7 @@ namespace Z3 {
             var stage=Path.Combine(dir,"staged-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             System.Reflection.Assembly.LoadFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Zapret3.Core.exe")).GetType("Z3.Worker").GetMethod("Stage",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).Invoke(null,new object[]{Path.Combine(dir,"engine"),stage});
-            Check(Directory.GetFiles(stage).Length==6,"verified stage");
+            Check(Directory.GetFiles(stage).Length==7,"verified stage");
             foreach(string k in Payload.Files.Keys)File.Delete(Path.Combine(stage,k));
             Directory.Delete(stage,false);
             Console.WriteLine("Official ZIP and staging verified with no execution.");

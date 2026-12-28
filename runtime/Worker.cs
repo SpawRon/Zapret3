@@ -4,6 +4,7 @@ using System.Diagnostics;
 using Microsoft.Win32;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.IO.MemoryMappedFiles;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -14,7 +15,7 @@ using System.Threading;
 
 [assembly: AssemblyTitle("Запрет 3 — сетевой модуль")]
 [assembly: AssemblyProduct("Запрет 3")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 
 namespace Z3
 {
@@ -23,7 +24,7 @@ namespace Z3
         private static readonly string[] EngineFiles =
         {
             "winws2.exe", "WinDivert64.sys", "WinDivert.dll", "cygwin1.dll",
-            "zapret-lib.lua", "zapret-antidpi.lua"
+            "zapret-lib.lua", "zapret-antidpi.lua", "zapret-auto.lua"
         };
 
         // Exit codes are translated by Session.Error in the unelevated application.
@@ -55,9 +56,10 @@ namespace Z3
                         using (var quit = EventWaitHandle.OpenExisting(prefix + ".stop", EventWaitHandleRights.Synchronize))
                         using (var ready = EventWaitHandle.OpenExisting(prefix + ".ready", EventWaitHandleRights.Modify))
                         using (var advance = EventWaitHandle.OpenExisting(prefix + ".next", EventWaitHandleRights.Synchronize))
+                        using (var stats = new Metrics(prefix,null))
                         using (var map = MemoryMappedFile.OpenExisting(prefix + ".preset", MemoryMappedFileRights.Read))
                         {
-                            return Run(parent, quit, ready, advance, map, Path.Combine(dir, "engine"));
+                            return Run(parent, quit, ready, advance, map, stats, Path.Combine(dir, "engine"));
                         }
                     }
                 }
@@ -71,7 +73,7 @@ namespace Z3
             catch (Exception) { return 20; }
         }
 
-        private static int Run(Process parent, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map, string source)
+        private static int Run(Process parent, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map, Metrics stats, string source)
         {
             Func<bool> stopping = () => quit.WaitOne(0) || parent.HasExited;
             if (stopping()) return 0;
@@ -80,13 +82,15 @@ namespace Z3
             try
             {
                 Stage(source, root);
+                PrepareObserver(root);
                 if (stopping()) return 0;
                 string file = Path.Combine(root, "winws2.exe");
 
                 while (!stopping())
                 {
                     string command;
-                    try { command = Profiles.Build(SessionPacket.Read(map)); }
+                    Preset snapshot;
+                    try { snapshot=SessionPacket.Read(map); command = Profiles.Build(snapshot); }
                     catch (InvalidDataException) { return 22; }
                     catch (ArgumentException) { return 22; }
                     if (Conflict()) return 12;
@@ -104,7 +108,10 @@ namespace Z3
                     if (stopping()) return 0;
                     if (Conflict()) return 12;
                     bool restart = false;
-                    using (var child = new Child(file, command))
+                    int[] pool=Metrics.Pool(snapshot.Orchestra);
+                    Action<string> publish=null;
+                    if(pool.Length>0||snapshot.Voice>0)publish=line=>stats.Write(line,pool);
+                    using (var child = new Child(file, command, publish))
                     {
                         var timer = Stopwatch.StartNew();
                         bool announced = false;
@@ -125,6 +132,26 @@ namespace Z3
                 return 0;
             }
             finally { Cleanup(root); }
+        }
+
+        internal static void PrepareObserver(string root)
+        {
+            // The mapping is derived solely from the compiled service catalogue.
+            // No domains, code or paths supplied by the user enter this script.
+            var script=new StringBuilder("local z3_groups = {\n");
+            for(int i=0;i<Catalog.Items.Length;i++)
+                foreach(var name in Catalog.Items[i].Hosts.Split(','))
+                    script.Append("[\"").Append(name).Append("\"]=")
+                        .Append(i.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            script.Append("}\n");
+            using(var src=typeof(Worker).Assembly.GetManifestResourceStream("z3-events.lua"))
+            {
+                if(src==null)throw new InvalidDataException();
+                using(var reader=new StreamReader(src,Encoding.UTF8,true))
+                    script.Append(reader.ReadToEnd());
+            }
+            using(var file=new FileStream(Path.Combine(root,"z3-events.lua"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            using(var writer=new StreamWriter(file,new UTF8Encoding(false)))writer.Write(script.ToString());
         }
 
         private static bool Conflict()
@@ -277,6 +304,7 @@ namespace Z3
                         catch (IOException) { }
                         catch (UnauthorizedAccessException) { }
                     }
+                    File.Delete(Path.Combine(root,"z3-events.lua"));
                     Directory.Delete(root, false);
                     return;
                 }

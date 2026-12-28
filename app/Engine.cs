@@ -53,7 +53,7 @@ namespace Z3 {
             if(link.Scheme!="https"||!link.IsDefaultPort||!(link.Host=="github.com"||link.Host=="release-assets.githubusercontent.com"||link.Host=="objects.githubusercontent.com"))
                 throw new InvalidDataException("Перенаправление за пределы GitHub отменено.");
             var r=(HttpWebRequest)WebRequest.Create(link);
-            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.1";
+            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.2";
             using(var response=(HttpWebResponse)r.GetResponse()){
                 if((int)response.StatusCode>=300&&(int)response.StatusCode<400){
                     link=new Uri(link,response.Headers[HttpResponseHeader.Location]);continue;
@@ -84,7 +84,7 @@ namespace Z3 {
         download.IsEnabled=pick.IsEnabled=!installing;
         var a=Line(download,Gap(pick,8));
         return Gap(Box(Stack(Txt(installing?"Проверяем файлы…":"Для запуска нужно ядро Zapret 2",16,"ink",true),
-           Gap(Txt("Оригинальный архив bol-van v1.0.9 · 9,5 МБ. Устанавливаются 6 файлов из архива после проверки SHA-256.",13,"sub"),0,6,0,12),a),16,"active"),0,0,0,12);
+           Gap(Txt("Оригинальный архив bol-van v1.0.9 · 9,5 МБ. Устанавливаются 7 файлов из архива после проверки SHA-256.",13,"sub"),0,6,0,12),a),16,"active"),0,0,0,12);
     }
     void InstallEngine(bool online){
         if(preview||Locked||installing)return;

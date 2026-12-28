@@ -7,7 +7,7 @@ using System.Text;
 
 namespace Z3
 {
-    // Seven required 3.0 fields and six optional 3.1 fields. The wire format is a flat
+    // Seven required 3.0 fields and optional 3.1 and 3.2 fields. The wire format is a flat
     // allow-list: the library-only metadata and unknown JSON keys never cross this boundary.
     internal static class PresetFile
     {
@@ -61,6 +61,8 @@ namespace Z3
             p.Exclude = Profiles.Normalize(p.Exclude);
             string apps = Profiles.NormalizeApps(p.Apps);
             string rules = Profiles.NormalizeRules(p.Rules);
+            p.VoiceApps=string.IsNullOrEmpty(p.VoiceApps)?null:Profiles.NormalizeVoiceApps(p.VoiceApps);
+            p.Orchestra=string.IsNullOrEmpty(p.Orchestra)?null:Profiles.NormalizeOrchestra(p.Orchestra);
             // Omit empty optional strings on export, just like the zero indices and flags.
             p.Apps = apps.Length == 0 ? null : apps;
             p.Rules = rules.Length == 0 ? null : rules;
@@ -195,6 +197,10 @@ namespace Z3
                         case "Rules": preset.Rules = Quoted(); break;
                         case "Http": preset.Http = Index(); break;
                         case "Udp": preset.Udp = Index(); break;
+                        case "Voice": preset.Voice = Index(); break;
+                        case "VoiceApps": preset.VoiceApps = Quoted(); break;
+                        case "Orchestra": preset.Orchestra = Quoted(); break;
+                        case "Threshold": preset.Threshold = Index(); break;
                         case "Limit": preset.Limit = Index(); break;
                         default: throw Invalid();
                     }

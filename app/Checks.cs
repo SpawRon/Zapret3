@@ -52,7 +52,7 @@ namespace Z3 {
                     if(checkHistory.Count>10)checkHistory.RemoveAt(10);
                     probeSummary=ok+" из "+chosen.Length+" · "+checkedAt;
                     Log("BlockCheck · ответов 2xx "+probeSummary+(on?" с модулем":" без модуля"));
-                    if(page=="check"||page=="home")RefreshPage();
+                    if(page=="check"||page=="home"||page=="discord"||page.StartsWith("orch",StringComparison.Ordinal))RefreshPage();
                     else Notice("BlockCheck завершён. Открой раздел для сравнения.");
                 }));
             });
@@ -92,6 +92,7 @@ namespace Z3 {
             var active=Stack(CheckCell(site.On),site.OnTime==""?null:Gap(Txt(site.OnTime,11.5,"sub"),0,3),site.Stamp==""?null:Gap(Txt(site.Stamp,11.5,"sub"),0,4));
             p.Children.Add(Gap(Box(CheckRow(first,Stack(CheckCell(site.Off),site.OffTime==""?null:Gap(Txt(site.OffTime,11.5,"sub"),0,3)),active),12),0,0,0,4));
         }
+        p.Children.Add(Setting("\uE720","Discord в браузере","Сравнить API и WebSocket через системный прокси и напрямую. Проверить подключение голосового канала отдельно.",Btn("Discord и голос",()=>Go("discord"))));
         var clear=Btn("Очистить результаты",delegate{foreach(var s in sites)s.Off=s.On=s.Stamp=s.OnTime=s.OffTime="";checkHistory.Clear();checkedAt=probeSummary="";RefreshPage();});
         clear.IsEnabled=!testing&&checkedAt!="";
         p.Children.Add(Gap(Row(Txt("2xx — успешный ответ. 3xx — перенаправление. 4xx или 5xx — сайт ответил ошибкой. Время включает установку соединения.",13,"sub"),Gap(clear,18)),0,15));

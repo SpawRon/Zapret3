@@ -1,6 +1,8 @@
 ﻿using System;
 using System.ComponentModel;
 using System.IO;
+using System.IO.Pipes;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -18,7 +20,10 @@ namespace Z3
         private IntPtr job;
         private IntPtr process;
 
-        public Child(string file, string arguments)
+        private AnonymousPipeServerStream events;
+        private Thread reader;
+
+        public Child(string file, string arguments, Action<string> observe=null)
         {
             var info = new ProcessInformation();
             IntPtr environment = IntPtr.Zero;
@@ -33,15 +38,29 @@ namespace Z3
                     Fail();
 
                 var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
+                if(observe!=null)
+                {
+                    events=new AnonymousPipeServerStream(PipeDirection.In,HandleInheritability.Inheritable,65536);
+                    startup.Flags=0x100; // STARTF_USESTDHANDLES
+                    startup.Output=startup.Error=events.ClientSafePipeHandle.DangerousGetHandle();
+                    startup.Input=IntPtr.Zero;
+                }
                 string directory = Path.GetDirectoryName(file);
                 var command = new StringBuilder("\"" + file + "\" " + arguments);
                 environment = Marshal.StringToHGlobalUni(EnvironmentBlock(directory));
-                if (!CreateProcess(file, command, IntPtr.Zero, IntPtr.Zero, false,
+                if (!CreateProcess(file, command, IntPtr.Zero, IntPtr.Zero, observe!=null,
                     CreateSuspended | CreateUnicodeEnvironment | CreateNoWindow,
                     environment, directory, ref startup, out info)) Fail();
 
                 process = info.Process;
                 if (!AssignProcessToJobObject(job, process)) Fail();
+                if(events!=null)
+                {
+                    events.DisposeLocalCopyOfClientHandle();
+                    reader=new Thread(new ThreadStart(delegate{ReadEvents(observe);}));
+                    reader.IsBackground=true;
+                    reader.Start();
+                }
                 if (ResumeThread(info.Thread) == uint.MaxValue) Fail();
             }
             catch
@@ -87,6 +106,34 @@ namespace Z3
             }
         }
 
+        // Drain locally, accepting only tiny numeric frames with the observer prefix.
+        // Never save or forward engine log text to the UI.
+        private void ReadEvents(Action<string> observe)
+        {
+            try
+            {
+                byte[] bytes=new byte[4096];
+                byte[] line=new byte[64]; int used=0, read;
+                while((read=events.Read(bytes,0,bytes.Length))>0)
+                {
+                    for(int i=0;i<read;i++)
+                    {
+                        byte c=bytes[i];
+                        if(c==10)
+                        {
+                            // winws2 v1.0.9 emits the literal prefix "LUA: " for DLOG_ERR.
+                            if(used>=13&&used<line.Length&&line[0]==76&&line[1]==85&&line[2]==65&&
+                                line[3]==58&&line[4]==32&&line[5]==90&&line[6]==51&&line[7]==124)
+                                observe(Encoding.ASCII.GetString(line,5,used-5));
+                            used=0;
+                        }
+                        else if(c!=13&&used<line.Length)line[used++]=c;
+                    }
+                }
+            }
+            catch(IOException){}catch(ObjectDisposedException){}catch(InvalidOperationException){}
+        }
+
         public void Dispose()
         {
             if (job != IntPtr.Zero)
@@ -100,6 +147,8 @@ namespace Z3
                 CloseHandle(process);
                 process = IntPtr.Zero;
             }
+            if(reader!=null&&reader.IsAlive)reader.Join(600);
+            if(events!=null)events.Dispose();
         }
 
         private static void Fail() { throw new Win32Exception(Marshal.GetLastWin32Error()); }

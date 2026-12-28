@@ -241,7 +241,7 @@ namespace Z3
                     13, "sub"), 0, 7, 0, 15),
                 !HasEngine() ? EnginePanel() : null,
                 phase == Phase.Error ? Gap(Txt(fault, 13, "bad"), 0, 0, 0, 12) : null,
-                DiscordVoice(power), slot, Section("Доступ к Discord"), DiscordNetwork(),
+                DiscordVoice(power), slot, Section("Доступ к Discord"), DiscordNetwork(), VoiceRoutePanel(),
                 Section("Проверка звука"),
                 Setting("\uE720", "Поговорите по очереди",
                     "Разреши доступ к микрофону и войди в канал с собеседником. Проверьте, что оба слышите друг друга. " +
@@ -267,7 +267,7 @@ namespace Z3
 
         bool CanProbeDiscord()
         {
-            return !testing && !installing && trial == null && discordRoute < 0 &&
+            return checkingVoice==null && !testing && !installing && trial == null && discordRoute < 0 &&
                 phase != Phase.Starting && phase != Phase.Stopping;
         }
 

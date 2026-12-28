@@ -9,7 +9,7 @@ namespace Z3 {
  [DataContract] internal sealed class Library {
     [DataMember] public List<Preset> Presets=Defaults();
     [DataMember] public int Index=0;
-    [DataMember] public int Edition=31;
+    [DataMember] public int Edition=32;
     [DataMember] public List<int> Favorites=new List<int>();
     [DataMember] public List<int> Working=new List<int>();
     // Pin membership is local to this library. Older files don't have the field.
@@ -46,6 +46,16 @@ namespace Z3 {
         video.Quic=false;video.Set(0,Catalog.Encode(27));video.Set(2,Catalog.Encode(11));list.Add(video);
         var pair=Selected("YouTube и Discord · TCP",0,"YouTube","Discord");
         pair.Quic=false;pair.Set(3,Catalog.Encode(11));list.Add(pair);
+        list.Add(new Preset("Оркестратор · все сайты",true,true,0){Orchestra="0,27,11,12,29,33",Threshold=2});
+        list.Add(new Preset("Оркестратор · только HTTPS",true,false,0){Orchestra="27,0,11,12,40,47",Threshold=1,Http=3});
+        var smart=Selected("Оркестратор · видео и общение",0,"YouTube","Discord","Видео","Мессенджеры");
+        smart.Orchestra="0,27,11,12,29";smart.Threshold=2;smart.Quic=false;list.Add(smart);
+        var discord=Selected("Discord · Chrome и голос",11,"Discord");
+        discord.Orchestra="11,27,0,33,40,47";discord.Threshold=1;discord.Quic=false;discord.Http=3;
+        discord.Voice=1;discord.VoiceApps="chrome.exe";discord.OnlyApps=true;discord.Apps="chrome.exe";list.Add(discord);
+        list.Add(new Preset("Голос Chrome · только UDP",false,false,0){Voice=1,VoiceApps="chrome.exe",OnlyApps=true,Apps="chrome.exe",Map=new string('-',Catalog.Items.Length)});
+        var browser=Selected("Discord · Edge и голос",11,"Discord");
+        browser.Voice=1;browser.VoiceApps="msedge.exe";browser.OnlyApps=true;browser.Apps="msedge.exe";browser.Quic=false;browser.Http=3;list.Add(browser);
         return list;
     }
     static Preset Selected(string name,int st,params string[] groups){
@@ -68,13 +78,13 @@ namespace Z3 {
             using(var src=File.OpenRead(file)){
                 var result=(Library)new DataContractJsonSerializer(typeof(Library)).ReadObject(src);
                 if(result!=null && result.Valid()){
-                    if(result.Edition==0){
-                        foreach(var item in Defaults().Skip(15)){
+                    if(result.Edition==0||result.Edition==31){
+                        foreach(var item in Defaults().Skip(result.Edition==0?15:27)){
                             if(result.Presets.Count>=80)break;
                             if(result.Presets.Any(p=>string.Equals(p.Name,item.Name,StringComparison.OrdinalIgnoreCase)))continue;
                             result.Presets.Add(item);
                         }
-                        result.Edition=31;
+                        result.Edition=32;
                     }
                     if(file!=path)msg="Использована предыдущая копия настроек.";
                     return result;

@@ -75,17 +75,18 @@ namespace Z3 {
         h.Children.Add(Gap(Strip(4,
             SummaryTile("\uE8B7","Текущий пресет",current.Name,"presets"),
             SummaryTile("\uE8FD","Профили",current.Count+" из "+Catalog.Items.Length,"profiles"),
-            SummaryTile("\uEA18","Режим DPI",Catalog.Names[current.Strategy],"mode"),
+            SummaryTile("\uEA18","Режим DPI",current.Count==0&&!current.All&&string.IsNullOrWhiteSpace(current.Extra)&&string.IsNullOrWhiteSpace(current.Rules)&&current.Voice>0?"Голос · UDP":OrchestraApplies(current)?"Оркестратор":Catalog.Names[current.Strategy],OrchestraApplies(current)?"orchestra":"mode"),
             SummaryTile("\uE9D9","BlockCheck",LastCheck(),"check",checkedAt==""?"sub":"accent")),0,21));
         h.Children.Add(Section("Быстрые действия"));
         var quick=Strip(5,Quick("\uE82D","Как пользоваться","Короткая инструкция для первого запуска",data.Light?"#724AAA":"#CCACFF",()=>Go("help")),
           Quick("\uE9D9","Проверить сайты","Сравнить до и после запуска","green",()=>Go("check")),
           Quick("\uE8FD","Подбор стратегий","Проверить несколько вариантов","warn",()=>Go("scan")),
-          Quick("\uE774","Списки сайтов","Добавить домены и исключения",data.Light?"#275AA9":"#93BCFF",()=>Go("domains")),
-          Quick("\uE8A5","Журнал событий","Посмотреть причину ошибки",data.Light?"#AC460F":"#FF9D60",()=>Go("logs")));
+          Quick("\uE720","Discord и голос","Проверить шлюз и связь UDP",data.Light?"#275AA9":"#93BCFF",()=>Go("discord")),
+          Quick("\uE8FD","Оркестратор","Выбор стратегии по ходу работы",data.Light?"#AC460F":"#FF9D60",()=>Go("orchestra")));
         quick.SizeChanged+=delegate{var u=(UniformGrid)quick;int c=u.ActualWidth<735?3:5;if(u.Columns!=c)u.Columns=c;};
         h.Children.Add(quick);
         h.Children.Add(Section("Запуск и поведение"));
+        h.Children.Add(Setting("\uE9D9","Оркестратор",!OrchestraApplies(current)?"Для активных сайтов автоматический режим выключен.":"Включён для профилей с общей стратегией.",Btn("Настроить",()=>Go("orchsettings"))));
         h.Children.Add(Setting("\uE8AB","Сменить пресет","Применить другой вариант в текущем сеансе или выбрать его перед запуском.",Btn("Быстрая смена",()=>Go("live"),false,"\uE8AB")));
         h.Children.Add(Setting("\uE7E8","Подтверждать остановку","Спрашивать перед остановкой модуля и закрытием активного сеанса.",
             Switch(data.Ask,v=>{data.Ask=v;Save();})));
@@ -118,6 +119,9 @@ namespace Z3 {
           Setting("\uE9D9","1. Запиши исходный результат","Открой BlockCheck, выбери сайты и нажми «Проверить». Запросы будут отправлены напрямую, в обход системного прокси.",Btn("BlockCheck",()=>Go("check"))),
           Setting("\uE768","2. Запусти модуль","Для начала подойдёт «Универсальный». Нажми «Запустить» на главной и подтверди запрос Windows для Zapret3.Core.exe.",Btn("Управление",()=>Go("home"))),
           Setting("\uE8AB","3. Повтори проверку","Сравни две колонки. Ответ HTTPS подтверждает связь с сайтом. Отдельно открой нужное видео или звонок.",Btn("Сравнить",()=>Go("check"))),
+          Section("Автоматический режим и Discord"),
+          Setting("\uE9D9","Оркестратор","Выбери стратегии и число сбоев для смены. После запуска открой нужный сайт. Автоматика реагирует на реальные соединения, когда сайт наследует общий профиль.",Btn("Настроить",()=>Go("orchsettings"))),
+          Setting("\uE720","Discord в браузере","Проверь API и шлюз через системный прокси и напрямую. Для голоса выбери браузер и метод, сохрани отдельный пресет, запусти модуль и заново войди в канал.",Btn("Discord и голос",()=>Go("discord"))),
           Section("Если сайт не открылся"),
           Setting("\uE9D9","Сравни стратегии","Выбери до пяти сайтов. Подбор протестирует варианты по очереди и предложит создать отдельный пресет. Для теста трафик ограничен этой программой.",Btn("Подбор",()=>Go("scan"))),
           Setting("\uECAA","Выбор программ","Укажи приложения, которые должны использовать профиль, или исключи приложения. Действует только на распознанные процессы.",Btn("Программы",()=>Go("apps"))),
@@ -147,10 +151,10 @@ namespace Z3 {
                 }
             }catch(Exception){missing.Add(pair.Key);}
         }
-        return missing.Count==0?"Проверены модуль и 6 файлов ядра. Контрольные суммы совпадают.":"Отсутствуют или изменены файлы "+string.Join(", ",missing)+".";
+        return missing.Count==0?"Проверены модуль и 7 файлов ядра. Контрольные суммы совпадают.":"Отсутствуют или изменены файлы "+string.Join(", ",missing)+".";
     }
     FrameworkElement AboutPage(){
-        return Stack(Heading("О программе"),Box(Line(Gap(Bird(82),0,0,20),Stack(Txt("Запрет 3",24,"ink",true),Txt("Версия 3.1.0  ·  Windows x64  ·  winws2 v1.0.9",14,"sub"))),20),
+        return Stack(Heading("О программе"),Box(Line(Gap(Bird(82),0,0,20),Stack(Txt("Запрет 3",24,"ink",true),Txt("Версия 3.2.0  ·  Windows x64  ·  winws2 v1.0.9",14,"sub"))),20),
           Section("Компоненты и данные"),
           Setting("\uEA18","Проверка комплекта",verifyNote==""?"Сверить сетевой модуль и файлы официального ядра с SHA-256 этой сборки.":verifyNote,
              Btn("Проверить файлы",delegate{verifyNote=VerifyFiles(AppDomain.CurrentDomain.BaseDirectory);Log(verifyNote);RefreshPage();})),

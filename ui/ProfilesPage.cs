@@ -198,7 +198,8 @@ namespace Z3
             Service s = Catalog.Items[i];
             char code = current.Map[i];
             bool off = code == '-';
-            string mode = off ? "Выключен" : Catalog.Names[code == 'x' ? current.Strategy : Catalog.Decode(code)];
+            string mode = off ? "Выключен" : code=='x' && !string.IsNullOrEmpty(current.Orchestra) ?
+                "Оркестратор" : Catalog.Names[code == 'x' ? current.Strategy : Catalog.Decode(code)];
             string text = s.Title + (i == 0 ? " (" + s.Hosts + ")" : "");
             var dot = new Ellipse { Width = 8, Height = 8, Fill = off ? Brushes.Transparent : B("accent"),
                 Stroke = B(off ? "sub" : "accent"), StrokeThickness = 1.4 };

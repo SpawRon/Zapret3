@@ -73,8 +73,11 @@ namespace Z3 {
             result.Dns=sw.ElapsedMilliseconds;
             if(ips.Length==0)throw new IOException();
             stage="TCP";
-            using(var tcp=new TcpClient(AddressFamily.InterNetworkV6)){
-                tcp.Client.DualMode=true;
+            bool dual=Socket.OSSupportsIPv6&&ips.Any(a=>a.AddressFamily==AddressFamily.InterNetworkV6);
+            if(!dual)ips=ips.Where(a=>a.AddressFamily==AddressFamily.InterNetwork).ToArray();
+            if(ips.Length==0)throw new IOException();
+            using(var tcp=new TcpClient(dual?AddressFamily.InterNetworkV6:AddressFamily.InterNetwork)){
+                if(dual)tcp.Client.DualMode=true;
                 var connect=tcp.BeginConnect(ips,443,null,null);
                 Wait(connect,sw,6200,cancel);
                 tcp.EndConnect(connect);
@@ -87,7 +90,7 @@ namespace Z3 {
                     result.Tls=sw.ElapsedMilliseconds-result.Dns-result.Tcp;
                     stage="HTTP";
                     var bytes=Encoding.ASCII.GetBytes("HEAD "+url.PathAndQuery+" HTTP/1.1\r\nHost: "+url.Host+
-                        "\r\nUser-Agent: Zapret3/3.1\r\nConnection: close\r\n\r\n");
+                        "\r\nUser-Agent: Zapret3/3.2\r\nConnection: close\r\n\r\n");
                     var sent=ssl.BeginWrite(bytes,0,bytes.Length,null,null);
                     Wait(sent,sw,10500,cancel);ssl.EndWrite(sent);
                     var reply=new byte[512];int length=0;

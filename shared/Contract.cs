@@ -145,7 +145,45 @@ namespace Z3 {
        "Перестановка внутри пакетов на границах SNI и домена."),
      // GoogleVideo MultiDisorder MidSLD
      new Strategy("Disorder MidSLD +2","multidisorder:pos=midsld,midsld+2",
-       "Два байта в середине домена отправляются отдельно.")
+       "Два байта в середине домена отправляются отдельно."),
+
+     // 3.2, indices 32..41. Position-only adaptations from tcp.txt, same MIT
+     // snapshot as above. Each comment identifies the source row and author.
+     new Strategy("Disorder 3","multidisorder:pos=3", // dis10, hz
+       "Обратный порядок на границе длины записи TLS."),
+     new Strategy("Disorder 7 · SLD +1","multidisorder:pos=7,sld+1", // launcher_zapret_2_9_1_v1, Dronatar
+       "Семь байтов начала запроса и первая буква основного домена."),
+     new Strategy("Split 2 · MidSLD","multisplit:pos=2,midsld", // multisplit_17, hz
+       "Два байта начала запроса и середина домена."),
+     new Strategy("Disorder SLD +1","multidisorder:pos=sld+1", // fake_multidisorder_seqovl_fake_tls, hz
+       "Обратный порядок после первой буквы домена второго уровня."),
+     new Strategy("Split 3","multisplit:pos=3", // multisplit_seqovl_pos, hz
+       "Разделение после типа и версии записи TLS."),
+     new Strategy("Disorder 4","multidisorder:pos=4", // ankddev10, hz
+       "Обратный порядок между двумя байтами длины записи TLS."),
+     new Strategy("Split 3 · MidSLD −1","multisplit:pos=3,midsld-1", // split2_seqovl_652, hz
+       "После трёх байтов начала запроса и перед серединой домена."),
+     new Strategy("Split 1 · SLD +1","multisplit:pos=1,sld+1", // googlevideo_fake_multisplit, no author listed
+       "Первый байт отдельно, затем граница внутри основного домена."),
+     new Strategy("Disorder 2 · Legacy","multidisorder_legacy:pos=2", // flowseal_1103_alt5_game_other, Flowseal
+       "Перестановка внутри пакета после первых двух байтов."),
+     // multidisorder_super_split_md5sig, hz. Omit the HTTP-only method marker.
+     new Strategy("Disorder 5 · MidSLD","multidisorder:pos=5,midsld",
+       "Перестановка на границах заголовка TLS и середины домена."),
+
+     // Local variants at TLS record, handshake and SNI boundaries.
+     new Strategy("Split TLS Record","multisplit:pos=5",
+       "Пять байтов заголовка записи TLS отправляются отдельно."),
+     new Strategy("Split ClientHello","multisplit:pos=5,9",
+       "Заголовок записи TLS и заголовок ClientHello отдельно."),
+     new Strategy("Split Host End","multisplit:pos=endhost-1",
+       "Граница перед последней буквой имени сайта."),
+     new Strategy("Disorder Host End","multidisorder:pos=endhost-1",
+       "Сначала последняя буква имени и продолжение запроса."),
+     new Strategy("Split SNI · Host","multisplit:pos=sniext,host,endhost",
+       "Отдельные части для данных расширения SNI и имени сайта."),
+     new Strategy("Disorder SLD","multidisorder:pos=sld,endsld",
+       "Перестановка на обеих границах домена второго уровня.")
    };
 
    private static readonly Strategy[] Http={
@@ -157,14 +195,37 @@ namespace Z3 {
      new Strategy("Disorder","multidisorder:pos=host+1"),
      new Strategy("Disorder Method","multidisorder:pos=method+2,host+1"),
      new Strategy("Split Multi","multisplit:pos=1,method+2,host+1,sld+1"),
-     new Strategy("MultiSplit pos 1,3,5,7","multisplit:pos=1,3,5,7")
+     new Strategy("MultiSplit pos 1,3,5,7","multisplit:pos=1,3,5,7"),
+     // 3.2, positions only, http80.txt: fake_multisplit_2_fake_http and multisplit_17 (hz).
+     new Strategy("Split SLD +1","multisplit:pos=sld+1"),
+     new Strategy("Split 2 · MidSLD","multisplit:pos=2,midsld"),
+     // The following six rows are from Custom, one action per setting.
+     new Strategy("Split Host · Method","multisplit:pos=host+1,method+2"), // http_split_seqovl_5
+     new Strategy("Disorder Multi","multidisorder:pos=1,method+2,host+1,sld+1"), // http_syndata_disorder_multi
+     new Strategy("Split Method","multisplit:pos=method+2"), // http_split_disorder_combo
+     new Strategy("Disorder Host · SLD","multidisorder:pos=host+1,sld+1"), // http_split_disorder_combo
+     new Strategy("Disorder 1 · Host","multidisorder:pos=1,host+1"), // http_mgts_killer_v1
+     new Strategy("Split 1 · Host · MidSLD","multisplit:pos=1,host+1,midsld") // http_fake_methodeol_shift_multisplit
    };
    private static readonly Strategy[] Udp={
      new Strategy("Стандартный","fake:blob=fake_default_quic:repeats=3"),
      new Strategy("Один повтор","fake:blob=fake_default_quic:repeats=1"),
-     new Strategy("Пять повторов","fake:blob=fake_default_quic:repeats=5")
+     new Strategy("Пять повторов","fake:blob=fake_default_quic:repeats=5"),
+     // udp.txt, community: fake_2_n2_test_2 and fake_4_google (repeat counts
+     // only), fake_2_n2. Always use the built-in QUIC sample on Initial only.
+     new Strategy("Два повтора","fake:blob=fake_default_quic:repeats=2"),
+     new Strategy("Четыре повтора","fake:blob=fake_default_quic:repeats=4"),
+     new Strategy("Шесть повторов","fake:blob=fake_default_quic:repeats=6")
    };
-   public static readonly string[] VoiceNames={"Выключено","Обычный","Мягкий","Усиленный"};
+   // voice.txt, same MIT snapshot: fake_x4_stun_discord, fake_stun_discord_0x00
+   // (Dronator), fake_x6_stun_discord (Community). Restrict direction explicitly.
+   private static readonly Strategy[] Voice={
+     new Strategy("Выключено",null),
+     new Strategy("Обычный","fake:blob=0x00:repeats=4:dir=out"),
+     new Strategy("Мягкий","fake:blob=0x00:repeats=1:dir=out"),
+     new Strategy("Усиленный","fake:blob=0x00:repeats=6:dir=out")
+   };
+   public static readonly string[] VoiceNames=Voice.Select(s=>s.Name).ToArray();
    public static readonly string[] Names=Tls.Select(s=>s.Name).ToArray();
    public static readonly string[] Tips=Tls.Select(s=>s.Tip).ToArray();
    public static readonly string[] HttpNames=Http.Select(s=>s.Name).ToArray();
@@ -172,12 +233,15 @@ namespace Z3 {
    internal static string TlsSetting(int index){return Tls[index].Setting;}
    internal static string HttpSetting(int index){return Http[index].Setting;}
    internal static string UdpSetting(int index){return Udp[index].Setting;}
+   internal static string VoiceSetting(int index){return Voice[index].Setting;}
    public static readonly Service[] Items={
      new Service("YouTube","Видео","googlevideo.com"),
      new Service("YouTube","Сайт и приложение","youtube.com,youtu.be,youtube-nocookie.com,youtubei.googleapis.com,youtube.googleapis.com"),
      new Service("YouTube","Превью роликов","ytimg.com,ggpht.com"),
-     new Service("Discord","Сайт и приложение","discord.com,discord.gg,discordapp.com"),
-     new Service("Discord","Картинки и файлы","discordapp.net,discordcdn.com"),
+     // Keep the first host stable for TXT imports. Named subdomains make the
+     // gateway, updates and CDN endpoints searchable in the existing groups.
+     new Service("Discord","Сайт и приложение","discord.com,discord.gg,discordapp.com,gateway.discord.gg,updates.discord.com,cdn.discordapp.com"),
+     new Service("Discord","Картинки и файлы","discordapp.net,discordcdn.com,media.discordapp.net,images-ext-1.discordapp.net,images-ext-2.discordapp.net"),
      new Service("Discord","Медиа по HTTPS","discord.media"),
      new Service("GitHub","Сайт","github.com"),
      new Service("GitHub","Файлы и картинки","githubusercontent.com,githubassets.com"),

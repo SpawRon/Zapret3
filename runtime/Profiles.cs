@@ -10,25 +10,31 @@ namespace Z3
 {
     internal static class Profiles
     {
-        private const int ListLimit = 4096;
+        internal const int ListLimit = 4096;
         private const int DomainLimit = 256;
+        private const int RuleLimit = 12;
+        private static readonly char[] Separators = { ',', ' ', '\t', '\n', '\r' };
         private const string VpnProcesses =
             "link-core.exe,privatelink.exe,karing.exe,karingservice.exe,karingcore.exe," +
             "sing-box.exe,xray.exe,v2ray.exe,mihomo.exe,clash.exe,wireguard.exe," +
             "openvpn.exe,tor.exe,warp-svc.exe";
 
-        // Indices are persisted in Preset.Strategy and Preset.Map. Keep in sync with Catalog.Names.
-        private static readonly string[] Tls =
+        private sealed class DomainRule
         {
-            "multidisorder:pos=1,midsld",
-            "multisplit:pos=midsld",
-            "multisplit:pos=2,sniext+1,host+1,endhost-1",
-            "multidisorder:pos=sniext+1,host+1",
-            "multisplit:pos=2",
-            "multisplit:pos=host+1",
-            "multidisorder:pos=2",
-            "multisplit:pos=sld,endsld"
-        };
+            internal readonly int Strategy;
+            internal readonly string[] Hosts;
+
+            internal DomainRule(int strategy, string[] hosts)
+            {
+                Strategy = strategy;
+                Hosts = hosts;
+            }
+
+            internal string Canonical()
+            {
+                return Strategy.ToString(CultureInfo.InvariantCulture) + " " + string.Join(",", Hosts);
+            }
+        }
 
         public static string Validate(Preset p)
         {
@@ -45,7 +51,7 @@ namespace Z3
             var idn = new IdnMapping { UseStd3AsciiRules = true };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var names = new List<string>();
-            var words = input.Split(new[] { ',', ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            var words = input.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < words.Length; i++)
             {
                 string domain;
@@ -91,6 +97,72 @@ namespace Z3
 
         private static bool Letter(char c) { return c >= 'a' && c <= 'z'; }
 
+        public static string NormalizeApps(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            if (input.Length > ListLimit)
+                throw new ArgumentException("Сократи список приложений до 4096 символов.");
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var names = new List<string>();
+            string[] words = input.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++)
+            {
+                string word = words[i];
+                // Check the original alphabet before case folding. In particular,
+                // never allow the @file syntax, paths or additional arguments.
+                if (word.Length < 5 || word.Length > 255 || word[0] == '.' || word[0] == '-' ||
+                    word.Contains("..") || !word.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                    word.Any(c => !Letter(c) && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') &&
+                        c != '-' && c != '_' && c != '.'))
+                    throw new ArgumentException("Проверь приложение №" + (i + 1) +
+                        ". Укажи только имя файла, например firefox.exe, без пути и пробелов.");
+                string name = word.ToLowerInvariant();
+                if (seen.Add(name)) names.Add(name);
+            }
+            return string.Join(",", names);
+        }
+
+        public static string NormalizeRules(string input)
+        {
+            return string.Join("\n", ReadRules(input).Select(r => r.Canonical()));
+        }
+
+        private static List<DomainRule> ReadRules(string input)
+        {
+            var rules = new List<DomainRule>();
+            if (string.IsNullOrEmpty(input)) return rules;
+            if (input.Length > ListLimit)
+                throw new ArgumentException("Сократи правила до 4096 символов.");
+
+            int length = 0;
+            string[] lines = input.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim(' ', '\t');
+                if (line.Length == 0) continue;
+                if (rules.Count == RuleLimit)
+                    throw new ArgumentException("В одном пресете может быть до 12 правил.");
+                string field = "Правила, строка " + (i + 1);
+                int split = line.IndexOfAny(new[] { ' ', '\t' });
+                int strategy;
+                if (split < 1 || line.IndexOf('\0') >= 0 ||
+                    !int.TryParse(line.Substring(0, split), NumberStyles.None, CultureInfo.InvariantCulture, out strategy) ||
+                    strategy < 0 || strategy >= Catalog.Names.Length)
+                    throw new ArgumentException(field + ". Укажи номер стратегии и домены, например 0 example.org.");
+                string[] hosts = ReadList(field, line.Substring(split + 1));
+                if (hosts.Length == 0)
+                    throw new ArgumentException(field + ". Добавь хотя бы один домен.");
+
+                var rule = new DomainRule(strategy, hosts);
+                length += rule.Canonical().Length + (rules.Count == 0 ? 0 : 1);
+                if (length > ListLimit)
+                    throw new ArgumentException("После преобразования доменов правила длиннее 4096 символов.");
+                rules.Add(rule);
+            }
+            return rules;
+        }
+
         private static string[] ReadList(string field, string input)
         {
             try { return Normalize(input).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries); }
@@ -114,64 +186,91 @@ namespace Z3
             if (p == null) throw new ArgumentException("Выбери профиль.");
             if (string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 48 || p.Name.Any(char.IsControl))
                 throw new ArgumentException("Укажи название профиля до 48 символов в одну строку.");
-            if (p.Strategy < 0 || p.Strategy >= Tls.Length)
+            if (p.Strategy < 0 || p.Strategy >= Catalog.Names.Length)
                 throw new ArgumentException("Выбери стратегию из списка.");
             if (p.Map == null || p.Map.Length != Catalog.Items.Length ||
-                p.Map.Any(c => c != 'x' && c != '-' && (c < '0' || c >= '0' + Tls.Length)))
+                p.Map.Any(c => c != 'x' && c != '-' && Catalog.Decode(c) < 0))
                 throw new ArgumentException("Проверь стратегии в списке сервисов.");
+            if (p.Http < 0 || p.Http >= Catalog.HttpNames.Length ||
+                p.Udp < 0 || p.Udp >= Catalog.UdpNames.Length)
+                throw new ArgumentException("Проверь настройки HTTP и QUIC.");
+            if (p.Limit < 0 || p.Limit > 32)
+                throw new ArgumentException("Укажи от 1 до 32 пакетов или 0 без ограничения.");
 
+            string apps = NormalizeApps(p.Apps);
+            if (p.OnlyApps && apps.Length == 0)
+                throw new ArgumentException("Добавь хотя бы одно приложение или отключи ограничение по списку.");
+            List<DomainRule> rules = ReadRules(p.Rules);
             string[] extra = ReadList("Свои сайты", p.Extra);
             var skip = new List<string>(ReadList("Исключения", p.Exclude));
             for (int i = 0; i < p.Map.Length; i++)
                 if (p.Map[i] == '-') skip.AddRange(Catalog.Items[i].Hosts.Split(','));
-            var excluded = new HashSet<string>(skip, StringComparer.Ordinal);
+
+            string http = Catalog.HttpSetting(p.Http);
+            string ports = http == null ? "443" : "80,443";
+            var args = new List<string> { "--wf-tcp-out=" + ports, "--wf-filter-lan=1" };
+            if (p.Quic) args.Add("--wf-udp-out=443");
+            args.Add("--lua-init=@zapret-lib.lua");
+            args.Add("--lua-init=@zapret-antidpi.lua");
+            args.Add("--applist=vpn:" + VpnProcesses);
+            if (apps.Length != 0) args.Add("--applist=custom:" + apps);
+
+            // winws2 picks the first matching profile. Empty profiles bypass
+            // traffic. Never let a user include VPNs or unidentified processes.
+            args.Add("--filter-applist=vpn");
+            args.Add("--new --filter-app-status=unknown");
+            if (apps.Length != 0)
+                args.Add("--new --filter-applist=custom" + (p.OnlyApps ? " --filter-applist-neg=1" : ""));
+            if (skip.Count != 0) args.Add("--new --hostlist-domains=" + Join(skip));
+
+            // Preserve the order of custom rules even if a strategy repeats.
+            // More specific rules can intentionally precede a parent domain.
+            var covered = new HashSet<string>(skip, StringComparer.Ordinal);
+            var active = new List<string>();
+            foreach (DomainRule rule in rules)
+            {
+                string[] hosts = rule.Hosts.Where(h => !IsExcluded(h, covered)).ToArray();
+                if (hosts.Length == 0) continue;
+                AddTcp(args, rule.Strategy, Join(hosts), http, p.Limit);
+                active.AddRange(hosts);
+                covered.UnionWith(hosts);
+            }
 
             // Give explicit service choices precedence over Extra and the blanket web rule.
-            var groups = Tls.Select(t => new List<string>()).ToArray();
-            var active = new List<string>();
+            var groups = Catalog.Names.Select(t => new List<string>()).ToArray();
             for (int i = 0; i < p.Map.Length; i++)
             {
                 char selection = p.Map[i];
                 if (selection == '-') continue;
-                int strategy = selection == 'x' ? p.Strategy : selection - '0';
+                int strategy = selection == 'x' ? p.Strategy : Catalog.Decode(selection);
                 foreach (string host in Catalog.Items[i].Hosts.Split(','))
                 {
-                    if (IsExcluded(host, excluded)) continue;
+                    if (IsExcluded(host, covered)) continue;
                     groups[strategy].Add(host);
                     active.Add(host);
                 }
             }
             foreach (string host in extra)
             {
-                if (IsExcluded(host, excluded)) continue;
+                if (IsExcluded(host, covered)) continue;
                 groups[p.Strategy].Add(host);
                 active.Add(host);
             }
             if (!p.All && active.Count == 0)
                 throw new ArgumentException("Включи хотя бы один сервис или добавь домен вне исключений.");
 
-            var args = new List<string> { "--wf-tcp-out=80,443", "--wf-filter-lan=1" };
-            if (p.Quic) args.Add("--wf-udp-out=443");
-            args.Add("--lua-init=@zapret-lib.lua");
-            args.Add("--lua-init=@zapret-antidpi.lua");
-            args.Add("--applist=vpn:" + VpnProcesses);
-
-            // winws2 v1.0.9 takes the FIRST matching profile. Empty profiles bypass traffic.
-            // One common exclusion rule covers TCP and QUIC without multiplying command size.
-            args.Add("--filter-applist=vpn");
-            args.Add("--new --filter-app-status=unknown");
-            if (skip.Count != 0) args.Add("--new --hostlist-domains=" + Join(skip));
-
             for (int i = 0; i < groups.Length; i++)
-                if (i != p.Strategy && groups[i].Count != 0) AddTcp(args, i, Join(groups[i]));
+                if (i != p.Strategy && groups[i].Count != 0)
+                    AddTcp(args, i, Join(groups[i]), http, p.Limit);
             if (p.All || groups[p.Strategy].Count != 0)
-                AddTcp(args, p.Strategy, p.All ? null : Join(groups[p.Strategy]));
+                AddTcp(args, p.Strategy, p.All ? null : Join(groups[p.Strategy]), http, p.Limit);
 
             if (p.Quic)
             {
                 args.Add("--new --filter-udp=443 --filter-l7=quic");
                 if (!p.All) args.Add("--hostlist-domains=" + Join(active));
-                args.Add("--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=3");
+                AddLimit(args, p.Limit);
+                args.Add("--payload=quic_initial --lua-desync=" + Catalog.UdpSetting(p.Udp));
             }
             string command = string.Join(" ", args);
             if (command.Length > 30000)
@@ -184,12 +283,21 @@ namespace Z3
             return string.Join(",", hosts.Distinct(StringComparer.Ordinal));
         }
 
-        private static void AddTcp(List<string> args, int strategy, string hosts)
+        private static void AddLimit(List<string> args, int limit)
         {
-            args.Add("--new --filter-tcp=80,443 --filter-l7=http,tls");
+            // Inclusive upper bound. Count data packets, since winws2 skips
+            // empty ACKs by default. This filter applies within one profile.
+            if (limit > 0) args.Add("--out-range=-d" + limit.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static void AddTcp(List<string> args, int strategy, string hosts, string http, int limit)
+        {
+            args.Add(http == null ? "--new --filter-tcp=443 --filter-l7=tls" :
+                "--new --filter-tcp=80,443 --filter-l7=http,tls");
             if (hosts != null) args.Add("--hostlist-domains=" + hosts);
-            args.Add("--payload=tls_client_hello --lua-desync=" + Tls[strategy]);
-            args.Add("--payload=http_req --lua-desync=multisplit:pos=host+1");
+            AddLimit(args, limit);
+            args.Add("--payload=tls_client_hello --lua-desync=" + Catalog.TlsSetting(strategy));
+            if (http != null) args.Add("--payload=http_req --lua-desync=" + http);
         }
     }
 
@@ -197,22 +305,42 @@ namespace Z3
     // a command line, an executable path, a script or the user's profile name over IPC.
     internal static class SessionPacket
     {
-        internal const int Capacity = 16384;
+        // Four normalized ASCII lists, plus the header and UTF-8 service map.
+        internal const int Capacity = 4 * Profiles.ListLimit + 512;
+        private const string Version = "Z3.2";
+        private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
         internal static string Prefix(Guid id) { return @"Local\Zapret3." + id.ToString("N"); }
 
+        // Only Rules is multiline. Keep it last and split at most 12 times.
+        private static string Body(Preset p)
+        {
+            if (Profiles.Validate(p) != null) throw new InvalidDataException();
+            return string.Join("\n", Version, p.All ? "1" : "0", p.Quic ? "1" : "0",
+                p.Strategy.ToString(CultureInfo.InvariantCulture), p.Map,
+                Profiles.Normalize(p.Extra), Profiles.Normalize(p.Exclude),
+                p.OnlyApps ? "1" : "0", Profiles.NormalizeApps(p.Apps),
+                p.Http.ToString(CultureInfo.InvariantCulture), p.Udp.ToString(CultureInfo.InvariantCulture),
+                p.Limit.ToString(CultureInfo.InvariantCulture), Profiles.NormalizeRules(p.Rules));
+        }
+
         internal static void Write(MemoryMappedFile map, Preset p)
         {
-            string body = string.Join("\n", "Z3.1", p.All ? "1" : "0", p.Quic ? "1" : "0",
-                p.Strategy.ToString(CultureInfo.InvariantCulture), p.Map,
-                Profiles.Normalize(p.Extra), Profiles.Normalize(p.Exclude));
-            byte[] data = Encoding.ASCII.GetBytes(body);
+            byte[] data = Utf8.GetBytes(Body(p));
             if (data.Length > Capacity - sizeof(int)) throw new InvalidDataException();
             using (var view = map.CreateViewAccessor(0, Capacity, MemoryMappedFileAccess.Write))
             {
                 view.Write(0, data.Length);
                 view.WriteArray(sizeof(int), data, 0, data.Length);
             }
+        }
+
+        private static int Number(string field)
+        {
+            int value;
+            if (!int.TryParse(field, NumberStyles.None, CultureInfo.InvariantCulture, out value))
+                throw new InvalidDataException();
+            return value;
         }
 
         internal static Preset Read(MemoryMappedFile map)
@@ -225,16 +353,21 @@ namespace Z3
                 data = new byte[count];
                 if (view.ReadArray(sizeof(int), data, 0, count) != count) throw new InvalidDataException();
             }
-            string[] fields = Encoding.ASCII.GetString(data).Split('\n');
-            if (fields.Length != 7 || fields[0] != "Z3.1" ||
-                (fields[1] != "0" && fields[1] != "1") || (fields[2] != "0" && fields[2] != "1") ||
-                fields[3].Length != 1 || fields[3][0] < '0' || fields[3][0] > '7')
-                throw new InvalidDataException();
-            // The worker must call Profiles.Build on this untrusted snapshot before starting anything.
-            return new Preset("Сеанс", fields[1] == "1", fields[2] == "1", fields[3][0] - '0')
+            string body;
+            try { body = Utf8.GetString(data); }
+            catch (DecoderFallbackException e) { throw new InvalidDataException("Повреждён профиль сеанса.", e); }
+            string[] fields = body.Split(new[] { '\n' }, 13);
+            if (fields.Length != 13 || fields[0] != Version) throw new InvalidDataException();
+            var p = new Preset("Сеанс", fields[1] == "1", fields[2] == "1", Number(fields[3]))
             {
-                Map = fields[4], Extra = fields[5], Exclude = fields[6]
+                Map = fields[4], Extra = fields[5], Exclude = fields[6],
+                OnlyApps = fields[7] == "1", Apps = fields[8], Http = Number(fields[9]),
+                Udp = Number(fields[10]), Limit = Number(fields[11]), Rules = fields[12]
             };
+            // Validate just the private snapshot. Require its exact canonical
+            // encoding, including flags, decimal indices and list separators.
+            if (Body(p) != body) throw new InvalidDataException();
+            return p;
         }
     }
 }

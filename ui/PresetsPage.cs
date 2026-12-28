@@ -31,13 +31,13 @@ namespace Z3
                         ? pins : p.All ? all : some) == group).ToList();
                     if (items.Count == 0) continue;
                     bool folded = pFoldedSets.Contains(group) && String.IsNullOrWhiteSpace(query);
-                    var tiles = new PColumns(3, 247, 6);
+                    var tiles = new PColumns(3, 247, 5);
                     foreach (var item in items) tiles.Children.Add(PPresetTile(item));
                     var arrow = PIcon(folded ? "\uE76C" : "\uE70D", "sub", 11);
-                    var line = new Border { Background = B("line"), Height = 1 };
+                    var line = new Border { Background = B("line"), Height = 1, Opacity = .52 };
                     var head = new DockPanel();
                     head.Children.Add(PGap(arrow, 9));
-                    head.Children.Add(PGap(POne(group, 13, "ink", true), 8));
+                    head.Children.Add(PGap(POne(group, 12, "ink", true), 8));
                     head.Children.Add(PGap(POne(items.Count.ToString(), 12, "sub"), 12));
                     head.Children.Add(line);
                     var toggle = PButton(head, group, delegate
@@ -47,30 +47,36 @@ namespace Z3
                         arrow.Text = folded ? "\uE76C" : "\uE70D";
                         if (folded) pFoldedSets.Add(group);
                         else pFoldedSets.Remove(group);
-                    }, padX: 2);
+                    }, padX: 0, padY: 3);
                     tiles.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
-                    results.Children.Add(PGap(toggle, bottom: 3, top: 5));
+                    results.Children.Add(PGap(toggle, bottom: 3, top: 3));
                     results.Children.Add(tiles);
                 }
                 if (matches.Count == 0 && !PMatches(current.Name, query))
                     results.Children.Add(PGap(PEmpty("Пресеты не найдены. Проверь название или очисти поиск."), top: 12));
             };
-            var search = PSearch("Поиск по названию", text => { pPresetQuery = text; render(text); }, pPresetQuery);
+            var search = PSearch("Поиск пресетов по имени...", text => { pPresetQuery = text; render(text); }, pPresetQuery);
             var add = PEditable(Btn("", () => PAddPreset(false), true, "\uE710"));
             add.Width = add.Height = 36;
             add.Padding = new Thickness(0);
             AutomationProperties.SetName(add, "Создать пресет");
             if (!Locked) add.ToolTip = "Создать пресет";
             var title = POne("Мои пресеты", 28, "ink", true);
-            var actions = PStrip(Line(PGap(title, 18), add),
-                 PEditable(Btn("Импорт JSON", PImport, false, "\uE896")),
-                 PEditable(Btn("Перенос TXT", ()=>Go("import"), false, "\uE8B5")),
-                 Btn("Папка пресетов", OpenFolder, false, "\uE8B7"),
-                 PEditable(Btn("Вернуть встроенные", PRestore, false, "\uE7A7")));
-            page.Children.Add(PGap(new PToolbar(actions, search, 228), bottom: 11));
+            var dot = Box(null, 0, "accent", 7);
+            dot.Width = dot.Height = 12;
+            dot.BorderThickness = new Thickness(3);
+            dot.BorderBrush = B("active");
+            dot.ToolTip = "Текущий пресет · " + current.Name;
+            var help = PTool("\uE897", "Справка о пресетах", () => Go("help"));
+            var actions = PStrip(Line(PGap(dot, 15), PGap(title, 18), add),
+                 PEditable(Btn("Импорт", PImport, false, "\uE896")),
+                 PEditable(PTool("\uE8B5", "Перенос TXT", ()=>Go("import"))),
+                 Btn("Папка пресетов", OpenFolder, false, "\uE8DA"),
+                 PEditable(Btn("Вернуть встроенные", PRestore, false, "\uE72B")), help);
+            page.Children.Add(PGap(new PToolbar(actions, search, 210), bottom: 11));
             if (Locked) page.Children.Add(PGap(PLock(), bottom: 12));
             var selected = PPresetTile(current);
-            var remove = PEditable(Btn("", PRemove, false, "\uE74D"));
+            var remove = PEditable(PTool("\uE74D", "Удалить пресет", PRemove));
             AutomationProperties.SetName(remove, "Удалить пресет");
             if (!Locked) remove.ToolTip = "Удалить пресет";
             if (data.Presets.Count <= 1)
@@ -79,14 +85,18 @@ namespace Z3
                 remove.ToolTip = "Должен остаться хотя бы один пресет.";
                 ToolTipService.SetShowOnDisabled(remove, true);
             }
-            var edit = PStrip(Btn("Профили", () => Go("profiles"), false, "\uE768"),
-                              PEditable(Btn("Переименовать", PRename, false, "\uE8AC")),
-                              PEditable(Btn("Копия", () => PAddPreset(true), false, "\uE8C8")),
-                              Btn("Экспорт", PExport, false, "\uE898"), remove);
-            own.Children.Add(PGap(POne("Выбранный пресет", 13, "ink", true), bottom: 7));
-            var selectedRow = new WrapPanel();
-            selected.Width = 362;
-            selectedRow.Children.Add(PGap(selected, 10, 7));
+            var edit = PStrip(PTool("\uE768", "Профили", () => Go("profiles")),
+                              PEditable(PTool("\uE8AC", "Переименовать", PRename)),
+                              PEditable(PTool("\uE8C8", "Копия", () => PAddPreset(true))),
+                              PTool("\uE898", "Экспорт", PExport), remove);
+            own.Children.Add(PGap(POne("Выбранный пресет", 12, "ink", true), bottom: 6));
+            selected.VerticalAlignment = VerticalAlignment.Center;
+            selected.MaxWidth = 409;
+            var selectedRow = new Grid();
+            selectedRow.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 419 });
+            selectedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            selectedRow.Children.Add(PGap(selected, 10, 4));
+            Grid.SetColumn(edit, 1);
             selectedRow.Children.Add(edit);
             own.Children.Add(selectedRow);
             page.Children.Add(own);
@@ -99,15 +109,22 @@ namespace Z3
         {
             bool selected = p == current;
             var content = new DockPanel();
-            var icon = PIcon(selected ? "\uE73E" : "\uE7C3", selected ? "accent" : "#47A9E8", 15);
-            content.Children.Add(PGap(icon, 9));
+            FrameworkElement icon;
             if (selected)
             {
-                var more = PGap(PIcon("\uE76C", "accent", 12), left: 8);
-                DockPanel.SetDock(more, Dock.Right);
-                content.Children.Add(more);
+                icon = Box(PIcon("\uE73E", "contrast", 10), 0, "accent", 8);
+                icon.Height = icon.Width = 16;
             }
-            content.Children.Add(POne(p.Name, 13, "ink", selected));
+            else
+            {
+                icon = new System.Windows.Shapes.Path {
+                    Width = 16, Height = 16, Fill = B(data.Light ? "#1169A3" : "#4AB0ED"),
+                    Data = System.Windows.Media.Geometry.Parse(
+                        "M2,0 H10 V5 H14 V16 H2 Z M11,0 L14,4 H11 Z M5,7 H11 V8 H5 Z M5,9 H11 V10 H5 Z M5,11 H11 V12 H5 Z")
+                };
+            }
+            content.Children.Add(PGap(icon, 8));
+            content.Children.Add(POne(p.Name, 12, "ink", selected));
             int index = data.Presets.IndexOf(p);
             var b = PButton(content, p.Name, delegate
             {
@@ -116,8 +133,8 @@ namespace Z3
                 if (index < 0 || data.Presets.IndexOf(p) != index) return;
                 data.Index = index;
                 PSelected();
-            }, selected ? "active" : "card", 8, 10, 5);
-            b.MinHeight = selected ? 33 : 30;
+            }, "Transparent", 9, 8, 4);
+            b.MinHeight = 28;
             b.ToolTip = (selected ? "Открыть профили" : "Выбрать пресет") + " «" + p.Name + "»\n" +
                 (p.All ? "Все сайты" : "Включено профилей " + p.Count + " из " + p.Map.Length) +
                 "  ·  " + Catalog.Names[p.Strategy] + (p.Quic ? "  ·  QUIC" : "");
@@ -131,7 +148,7 @@ namespace Z3
                     Save();
                     RefreshPage();
                 }, padX: 8, padY: 3);
-            return Box(Row(selected ? b : PEditable(b), PEditable(pin)), 0, selected ? "active" : "card", 8);
+            return PTile(selected ? b : PEditable(b), PEditable(pin), pinned, "tile", selected);
         }
 
         void PSelected()

@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Запрет 3")]
 [assembly: AssemblyDescription("Управление профилями Zapret 2")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
 [assembly: AssemblyProduct("Запрет 3")]
 namespace Z3 {
  internal partial class Shell : Window {
@@ -25,7 +25,7 @@ namespace Z3 {
     Library data;
     Preset current {get{return data.Presets[data.Index];}}
     Phase phase=Phase.Off;
-    bool Locked {get{return phase==Phase.Starting||phase==Phase.Running||phase==Phase.Stopping;}}
+    bool Locked {get{return trial!=null||phase==Phase.Starting||phase==Phase.Running||phase==Phase.Stopping;}}
     string page="home",fault="";
     readonly Stack<string> history=new Stack<string>();
     readonly List<string> messages=new List<string>();
@@ -34,13 +34,19 @@ namespace Z3 {
     readonly string[][] catalog={
         new[]{"home","Управление Запрет 3","\uE9D9",""},
         new[]{"presets","Мои пресеты","\uE8B7","Настройки Запрета"},
+        new[]{"live","Быстрая смена","\uE8AB",""},
         new[]{"profiles","Профили пресета","\uE768",""},
         new[]{"mode","Режим DPI","\uE713",""},
+        new[]{"rules","Свои профили","\uE8C8",""},
+        new[]{"apps","Программы","\uECAA",""},
         new[]{"domains","Списки сайтов","\uE774",""},
+        new[]{"import","Перенос из TXT","\uE8B5",""},
         new[]{"dns","Серверы DNS","\uE839","Инструменты"},
         new[]{"hosts","Проверка hosts","\uE8A5",""},
         new[]{"proxy","Прокси и VPN","\uE968",""},
         new[]{"check","BlockCheck","\uE943","Диагностика"},
+        new[]{"scan","Подбор стратегий","\uE9D9",""},
+        new[]{"analysis","Разбор лога winws2","\uE721",""},
         new[]{"logs","Журнал событий","\uE9F9",""},
         new[]{"style","Оформление","\uE790","Приложение"},
         new[]{"help","Как пользоваться","\uE82D",""},
@@ -73,7 +79,7 @@ namespace Z3 {
         toastTimer.Tick+=delegate{toast.Visibility=Visibility.Collapsed;toastTimer.Stop();};
         KeyDown+=delegate(object sender,KeyEventArgs e){
             if(e.Key==Key.Escape){search.Clear();results.Visibility=Visibility.Collapsed;Keyboard.ClearFocus();}
-            if((Keyboard.Modifiers&ModifierKeys.Control)!=0 && (e.Key==Key.K||e.Key==Key.F)){search.Focus();search.SelectAll();e.Handled=true;}
+            if((Keyboard.Modifiers&ModifierKeys.Control)!=0 && (e.Key==Key.K||(e.Key==Key.F&&page!="analysis"))){search.Focus();search.SelectAll();e.Handled=true;}
             if(e.SystemKey==Key.Left && (Keyboard.Modifiers&ModifierKeys.Alt)!=0){Back();e.Handled=true;}
         };
         StateChanged+=delegate{canvas.Margin=WindowState==WindowState.Maximized?SystemParameters.WindowResizeBorderThickness:new Thickness(0);
@@ -89,6 +95,7 @@ namespace Z3 {
         };
         Closed+=delegate{
             shut=true;pulse.Stop();toastTimer.Stop();
+            if(trial!=null)trial.Cancel();
             if(session!=null)session.RequestStop();
             tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();
         };
@@ -97,6 +104,13 @@ namespace Z3 {
         tray=new Forms.NotifyIcon{Text="Запрет 3",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
         var popup=new Forms.ContextMenuStrip();
         popup.Items.Add("Открыть Запрет 3",null,delegate{RestoreWindow();});
+        var toggle=popup.Items.Add("Запустить модуль",null,delegate{RestoreWindow();ToggleCore();});
+        popup.Items.Add("Сменить пресет",null,delegate{RestoreWindow();Go("live");});
+        popup.Items.Add("BlockCheck",null,delegate{RestoreWindow();Go("check");});
+        popup.Opening+=delegate{
+            toggle.Text=phase==Phase.Running?"Остановить модуль":"Запустить модуль";
+            toggle.Enabled=HasEngine()&&!testing&&!installing&&trial==null&&phase!=Phase.Starting&&phase!=Phase.Stopping;
+        };
         popup.Items.Add("Завершить работу",null,delegate{RestoreWindow();Close();});
         tray.ContextMenuStrip=popup;tray.DoubleClick+=delegate{RestoreWindow();};
     }
@@ -142,8 +156,8 @@ namespace Z3 {
         double pos=body.VerticalOffset;
         body.Content=BuildPage();body.ScrollToVerticalOffset(pos);
     }
-    string Status(){return phase==Phase.Off?"Остановлен":phase==Phase.Starting?"Запускается":phase==Phase.Running?"Работает":phase==Phase.Stopping?"Останавливается":"Ошибка запуска";}
-    string StatusColor(){return phase==Phase.Off?"sub":phase==Phase.Running?"green":phase==Phase.Error?"bad":"warn";}
+    string Status(){return trial!=null?"Идёт подбор":phase==Phase.Off?"Остановлен":phase==Phase.Starting?"Запускается":phase==Phase.Running?"Работает":phase==Phase.Stopping?"Останавливается":"Ошибка запуска";}
+    string StatusColor(){return trial!=null?"warn":phase==Phase.Off?"sub":phase==Phase.Running?"green":phase==Phase.Error?"bad":"warn";}
     Image Bird(double size){
         var img=new Image{Source=avatar,Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center};
         RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);return img;
@@ -211,7 +225,7 @@ namespace Z3 {
         canvas.RowDefinitions.Add(new RowDefinition());
         var main=new Grid();main.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});main.ColumnDefinitions.Add(new ColumnDefinition());
         menu=new StackPanel();DrawMenu();
-        var side=new ScrollViewer{Content=menu,Width=data.Compact?56:245,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
+        var side=new ScrollViewer{Content=menu,Width=data.Compact?64:245,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         main.Children.Add(side);
         body=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         var frame=Box(body,0,"bg",0);frame.CornerRadius=new CornerRadius(9,0,0,0);Grid.SetColumn(frame,1);main.Children.Add(frame);
@@ -230,15 +244,21 @@ namespace Z3 {
     FrameworkElement BuildPage(){
         FrameworkElement content;
         switch(page){
+          case "live":content=LiveSelectPage();break;
           case "presets":content=PresetsPage();break;
           case "profiles":content=ProfilesPage();break;
           case "strategy":content=StrategyPage();break;
           case "mode":content=ModePage();break;
           case "domains":content=DomainsPage();break;
+          case "import":content=TextImportPage();break;
+          case "scan":content=ScanPage();break;
+          case "analysis":content=NetworkLogPage();break;
+          case "rules":content=RulesPage();break;
+          case "apps":content=AppsPage();break;
           case "check":content=CheckPage();break;
           case "proxy":content=ProxyPage();break;
-          case "dns":content=DnsPage();break;
-          case "hosts":content=HostsPage();break;
+          case "dns":content=NetworkDnsPage();break;
+          case "hosts":content=NetworkHostsPage();break;
           case "logs":content=LogsPage();break;
           case "style":content=StylePage();break;
           case "about":content=AboutPage();break;
@@ -250,6 +270,10 @@ namespace Z3 {
     void UpdatePhase(Phase next,string detail){
         if(shut||phase==Phase.Stopping&&next==Phase.Running)return;
         phase=next;fault=detail??"";
+        if(requestedPreset>=0 && next==Phase.Running){
+            data.Index=requestedPreset;PResetSearch();Save();Log("Пресет изменён в текущем сеансе.");
+        }
+        if(next!=Phase.Starting)requestedPreset=-1;
         if(!Locked)session=null;
         if(!preview)proxy=ProxyOn();
         if(tray!=null)tray.Text="Запрет 3 · "+Status();
@@ -257,7 +281,7 @@ namespace Z3 {
         if(page!="home"&&page!="check")Notice("Запрет 3 · "+Status()+"  "+fault);
     }
     void ToggleCore(){
-        if(preview||phase==Phase.Starting||phase==Phase.Stopping||testing)return;
+        if(preview||trial!=null||phase==Phase.Starting||phase==Phase.Stopping||testing)return;
         if(phase==Phase.Running){
             if(data.Ask&&!Confirm("Остановить Запрет 3?","Сеанс закончится. Пресеты и результаты проверок останутся в окне."))return;
             UpdatePhase(Phase.Stopping,"");session.RequestStop();return;
@@ -273,7 +297,7 @@ namespace Z3 {
             thread.SetApartmentState(ApartmentState.STA);thread.Start();
         }catch(Exception){UpdatePhase(Phase.Error,"Не удалось открыть сеанс. Проверь комплектность файлов в разделе «О программе».");}
     }
-    [STAThread] static int Main(){
+    [STAThread] static int Main(string[] args){
         bool own;
         using(var instance=new Mutex(true,@"Local\Zapret3.Main",out own))
         using(var activate=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\Zapret3.Activate")){
@@ -281,6 +305,8 @@ namespace Z3 {
             try{
                 var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
                 var w=new Shell();app.MainWindow=w;
+                bool toTray=args.Length==1&&args[0]=="--tray";
+                w.Loaded+=delegate{if(toTray)w.HideInTray();else w.Dispatcher.BeginInvoke(new Action(w.OfferStart));};
                 w.pulse.Tick+=delegate{
                     if(activate.WaitOne(0))w.RestoreWindow();
                     if(w.proxy!=ProxyOn()){w.proxy=ProxyOn();if(w.page=="home"||w.page=="proxy")w.RefreshPage();}

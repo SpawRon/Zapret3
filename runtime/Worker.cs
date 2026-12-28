@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using Microsoft.Win32;
 using System.Globalization;
 using System.IO;
 using System.IO.MemoryMappedFiles;
@@ -13,7 +14,7 @@ using System.Threading;
 
 [assembly: AssemblyTitle("Запрет 3 — сетевой модуль")]
 [assembly: AssemblyProduct("Запрет 3")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
 
 namespace Z3
 {
@@ -53,17 +54,10 @@ namespace Z3
 
                         using (var quit = EventWaitHandle.OpenExisting(prefix + ".stop", EventWaitHandleRights.Synchronize))
                         using (var ready = EventWaitHandle.OpenExisting(prefix + ".ready", EventWaitHandleRights.Modify))
+                        using (var advance = EventWaitHandle.OpenExisting(prefix + ".next", EventWaitHandleRights.Synchronize))
+                        using (var map = MemoryMappedFile.OpenExisting(prefix + ".preset", MemoryMappedFileRights.Read))
                         {
-                            string command;
-                            try
-                            {
-                                using (var map = MemoryMappedFile.OpenExisting(prefix + ".preset", MemoryMappedFileRights.Read))
-                                    command = Profiles.Build(SessionPacket.Read(map));
-                            }
-                            catch (InvalidDataException) { return 10; }
-                            catch (FileNotFoundException) { return 17; }
-
-                            return Run(parent, quit, ready, command, Path.Combine(dir, "engine"));
+                            return Run(parent, quit, ready, advance, map, Path.Combine(dir, "engine"));
                         }
                     }
                 }
@@ -77,7 +71,7 @@ namespace Z3
             catch (Exception) { return 20; }
         }
 
-        private static int Run(Process parent, EventWaitHandle quit, EventWaitHandle ready, string command, string source)
+        private static int Run(Process parent, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map, string source)
         {
             Func<bool> stopping = () => quit.WaitOne(0) || parent.HasExited;
             if (stopping()) return 0;
@@ -89,36 +83,46 @@ namespace Z3
                 if (stopping()) return 0;
                 string file = Path.Combine(root, "winws2.exe");
 
-                // This engine mode validates Lua without intercepting packets. It still
-                // initializes WinDivert on Windows, so only run it after explicit launch.
-                using (var check = new Child(file, "--intercept=0 " + command))
+                while (!stopping())
                 {
-                    var clock = Stopwatch.StartNew();
-                    while (!check.Exited(120))
+                    string command;
+                    try { command = Profiles.Build(SessionPacket.Read(map)); }
+                    catch (InvalidDataException) { return 22; }
+                    catch (ArgumentException) { return 22; }
+                    if (Conflict()) return 12;
+                    // WinDivert is initialized even for the non-intercepting Lua check.
+                    using (var check = new Child(file, "--intercept=0 " + command))
                     {
-                        if (stopping()) return 0;
-                        if (clock.ElapsedMilliseconds >= 12000) return 14;
-                    }
-                    if (check.ExitCode != 0) return 14;
-                }
-
-                if (stopping()) return 0;
-                if (Conflict()) return 12;
-                using (var child = new Child(file, command))
-                {
-                    var clock = Stopwatch.StartNew();
-                    bool announced = false;
-                    while (!child.Exited(150))
-                    {
-                        if (stopping()) return 0;
-                        if (!announced && clock.ElapsedMilliseconds >= 1350)
+                        var timer = Stopwatch.StartNew();
+                        while (!check.Exited(120))
                         {
-                            if (!ready.Set()) return 17;
-                            announced = true;
+                            if (stopping()) return 0;
+                            if (timer.ElapsedMilliseconds >= 12000) return 14;
                         }
+                        if (check.ExitCode != 0) return 14;
                     }
-                    return announced ? 16 : 15;
+                    if (stopping()) return 0;
+                    if (Conflict()) return 12;
+                    bool restart = false;
+                    using (var child = new Child(file, command))
+                    {
+                        var timer = Stopwatch.StartNew();
+                        bool announced = false;
+                        while (!child.Exited(120))
+                        {
+                            if (stopping()) return 0;
+                            if (!announced && timer.ElapsedMilliseconds >= 1350)
+                            {
+                                if (!ready.Set()) return 17;
+                                announced = true;
+                            }
+                            if (announced && advance.WaitOne(0)) { restart = true; break; }
+                        }
+                        if (!restart) return announced ? 16 : 15;
+                    }
+                    // Dispose waits for the old job to finish before applying a new profile.
                 }
+                return 0;
             }
             finally { Cleanup(root); }
         }
@@ -210,8 +214,58 @@ namespace Z3
             finally { descriptor.Free(); }
         }
 
+        // WinDivert may stay loaded until reboot even after all handles have closed.
+        // Never stop a driver from another location or delete an SCM entry.
+        internal static bool OwnDriver(string root, string image, int deleted)
+        {
+            if (deleted != 1 || string.IsNullOrEmpty(image)) return false;
+            if (image.StartsWith(@"\??\", StringComparison.Ordinal)) image = image.Substring(4);
+            var expected = Path.Combine(root, "WinDivert64.sys");
+            return string.Equals(image, expected, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [DllImport("advapi32", CharSet=CharSet.Unicode, SetLastError=true)]
+        private static extern IntPtr OpenSCManager(string machine, string database, uint access);
+        [DllImport("advapi32", CharSet=CharSet.Unicode, SetLastError=true)]
+        private static extern IntPtr OpenService(IntPtr manager, string name, uint access);
+        [DllImport("advapi32", SetLastError=true)]
+        private static extern bool ControlService(IntPtr service, uint control, [Out] uint[] status);
+        [DllImport("advapi32")]
+        private static extern bool CloseServiceHandle(IntPtr handle);
+
+        internal static bool ReleaseDriver(string root)
+        {
+            IntPtr manager=IntPtr.Zero, service=IntPtr.Zero;
+            try
+            {
+                if (Conflict()) return false;
+                string path=Path.Combine(root,"WinDivert64.sys");
+                if (!File.Exists(path) || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0 ||
+                    (File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0) return false;
+                using(var input=File.OpenRead(path))
+                    if (Hash(input)!=Payload.Files["WinDivert64.sys"]) return false;
+                manager=OpenSCManager(null,null,1); // SC_MANAGER_CONNECT
+                if(manager==IntPtr.Zero)return false;
+                service=OpenService(manager,"WinDivert",0x20); // SERVICE_STOP only
+                if(service==IntPtr.Zero)return false;
+                using(var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WinDivert"))
+                {
+                    if(key==null || !OwnDriver(root,key.GetValue("ImagePath") as string,
+                        Convert.ToInt32(key.GetValue("DeleteFlag",0))))return false;
+                }
+                return ControlService(service,1,new uint[7]);
+            }
+            catch(Exception){return false;}
+            finally
+            {
+                if(service!=IntPtr.Zero)CloseServiceHandle(service);
+                if(manager!=IntPtr.Zero)CloseServiceHandle(manager);
+            }
+        }
+
         private static void Cleanup(string root)
         {
+            ReleaseDriver(root);
             // A driver file can remain busy briefly. Never remove unknown files or recurse.
             for (int attempt = 0; attempt < 4; attempt++)
             {

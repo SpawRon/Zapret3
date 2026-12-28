@@ -63,7 +63,8 @@ namespace Z3
             if (!Locked) add.ToolTip = "Создать пресет";
             var title = POne("Мои пресеты", 28, "ink", true);
             var actions = PStrip(Line(PGap(title, 18), add),
-                 PEditable(Btn("Импорт", PImport, false, "\uE896")),
+                 PEditable(Btn("Импорт JSON", PImport, false, "\uE896")),
+                 PEditable(Btn("Перенос TXT", ()=>Go("import"), false, "\uE8B5")),
                  Btn("Папка пресетов", OpenFolder, false, "\uE8B7"),
                  PEditable(Btn("Вернуть встроенные", PRestore, false, "\uE7A7")));
             page.Children.Add(PGap(new PToolbar(actions, search, 228), bottom: 11));

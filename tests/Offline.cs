@@ -40,6 +40,19 @@ namespace Z3 {
        var before=current.Map;PChange(p=>p.Set(0,'-'));check(current.Map==before,"no changes during a session");
        UpdatePhase(Phase.Error,"Отменено");check(!Locked,"unlocked after error");
        UpdatePhase(Phase.Off,"");PChange(p=>p.Set(0,'2'));check(current.Map[0]=='2',"change");
+       Go("scan");
+       rounds.Add(new Trial.Round(0,new[]{new Probe.Result{Code=204,Total=300},new Probe.Result{Error="TLS"}}));
+       rounds.Add(new Trial.Round(27,new[]{new Probe.Result{Code=204,Total=180},new Probe.Result{Error="TLS"}}));
+       trialTargets=Probe.Targets.Take(2).ToArray();
+       var created=TrialPreset();check(created.Count==1&&created.Map[1]==Catalog.Encode(27)&&!created.Quic&&!created.All&&created.Http==3,"winner selection");
+       check(Profiles.Validate(created)==null,"valid selected result");
+       check(ScanChoices().Length==6,"fast scan");
+       trialMode=1;check(ScanChoices().Length==12,"long scan");
+       var original=data.Index;requestedPreset=1;UpdatePhase(Phase.Error,"error");
+       check(data.Index==original&&requestedPreset==-1,"reject change on error");
+       requestedPreset=1;UpdatePhase(Phase.Running,"");
+       check(data.Index==1&&requestedPreset==-1,"commit only on ready");
+       UpdatePhase(Phase.Off,"");
        Close();
     }
  }
@@ -68,7 +81,7 @@ namespace Z3 {
          }
          for(int s=0;s<Catalog.Names.Length;s++)foreach(bool all in new[]{true,false})foreach(bool q in new[]{true,false}){
             var p=new Preset("Profile",all,q,s){Extra="news.example.com",Exclude="ignore.example.com"};
-            p.Set(0,'-');p.Set(1,(char)('0'+(s+1)%Catalog.Names.Length));
+            p.Set(0,'-');p.Set(1,Catalog.Encode((s+1)%Catalog.Names.Length));
             var arg=Profiles.Build(p);
             Check(arg.Contains("link-core.exe")&&arg.Contains("karing.exe")&&arg.Contains("--filter-app-status=unknown"),"VPN");
             Check(arg.Contains("--wf-udp-out=443")==q,"UDP");
@@ -81,6 +94,29 @@ namespace Z3 {
          }
          Reject(()=>PresetFile.Parse(Encoding.UTF8.GetBytes("{\"Name\":\"Hi\",\"cmd\":\"x\"}")),"unknown JSON");
          Reject(()=>PresetFile.Parse(new byte[40000]),"size limit");
+         Check(Probe.Status("HTTP/1.1 204 No Content")==204,"HTTP");
+         Reject(()=>Probe.Status("content"),"bad HTTP");
+         foreach(var site in Probe.Targets){
+            var focused=Trial.Plan(new[]{site},0);
+            Check(focused.OnlyApps&&focused.Apps=="Zapret3.exe"&&!focused.Quic&&!focused.All&&focused.Count==1,"trial scope");
+            Check(Catalog.Items[site.Profile].Hosts.Split(',').Any(host=>new Uri(site.Url).Host==host||new Uri(site.Url).Host.EndsWith("."+host)),"trial domain");
+            Check(Profiles.Validate(focused)==null,"trial valid");
+         }
+         var observations=new[]{
+           new Trial.Round(-1,new[]{new Probe.Result{Code=200,Total=1}}),
+           new Trial.Round(2,new[]{new Probe.Result{Code=403,Total=2}}),
+           new Trial.Round(12,new[]{new Probe.Result{Code=204,Total=40}}),
+           new Trial.Round(3,new[]{new Probe.Result{Code=200,Total=19}})};
+         Check(Trial.Winner(observations,0)==3,"ignore baseline and failures");
+         Check(Trial.Winner(observations.Take(2),0)==-1,"no winner");
+         string legacy=Path.Combine(dir,"3.0.json");
+         File.WriteAllText(legacy,"{\"Index\":0,\"Presets\":[{\"All\":true,\"Extra\":\"\",\"Exclude\":\"\",\"Name\":\"Existing\",\"Map\":\""+new string('x',25)+"\",\"Quic\":true,\"Strategy\":6}],\"Favorites\":[3],\"Working\":[0]}");
+         string message;
+         var migrated=Library.Read(legacy,out message);
+         Check(message==""&&migrated.Presets.Count==13&&migrated.Presets[0].Name=="Existing"&&migrated.Presets[0].Strategy==6,"3.0 migration");
+         Check(migrated.Working.Contains(0)&&migrated.Favorites.Contains(3)&&migrated.Pinned.Count==0,"3.0 flags");
+         migrated.Write(legacy);
+         Check(Library.Read(legacy,out message).Presets.Count==13,"migration once");
          string cfg=Path.Combine(dir,"settings.json");db.Write(cfg);db.Index=1;db.Write(cfg);
          string msg;Check(Library.Read(cfg,out msg).Index==1,"saved");
          File.WriteAllText(cfg,"{");Check(Library.Read(cfg,out msg).Index==0&&msg!="","backup");
@@ -100,7 +136,7 @@ namespace Z3 {
          var app=new Application();var shell=new Shell(true);
          shell.RenderAudit(dir,Check);
          GC.KeepAlive(app);
-         Console.WriteLine("PASS "+count+" assertions, 42 offline renders. No driver, requests or UAC.");
+         Console.WriteLine("PASS "+count+" assertions, offline renders. No driver, requests or UAC.");
          return 0;
        }catch(Exception e){Console.Error.WriteLine(e.ToString());return 2;}
     }

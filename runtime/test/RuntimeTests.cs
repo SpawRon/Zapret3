@@ -518,6 +518,11 @@ namespace Z3
             })
                 Check(Marshal.SizeOf(typeof(Child).GetNestedType(pair.Key, BindingFlags.NonPublic)) == pair.Value,
                     "x64 " + pair.Key);
+            string owned=@"C:\Program Files\Zapret3-fixture";
+            Check(Worker.OwnDriver(owned,@"\??\C:\Program Files\Zapret3-fixture\WinDivert64.sys",1),"driver from our test workspace");
+            Check(!Worker.OwnDriver(owned,@"C:\Program Files\Other\WinDivert64.sys",1),"preserve unrelated driver");
+            Check(!Worker.OwnDriver(owned,@"C:\Program Files\Zapret3-fixture\WinDivert64.sys",0),"never stop persistent driver");
+            Check(!Worker.OwnDriver(owned,null,1),"missing driver");
             Domains();
             Rules();
             Strategies();

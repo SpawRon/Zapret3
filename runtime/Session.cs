@@ -27,6 +27,18 @@ namespace Z3
             this.report = report;
         }
 
+        private Preset pending;
+
+        // Only a running session can accept an update. The worker always checks the
+        // new snapshot independently, before the next instance of winws2 is created.
+        public bool SwitchTo(Preset next)
+        {
+            if (next == null || cancelled || stop == null) return false;
+            var copy = next.Copy();
+            if (Profiles.Validate(copy) != null) return false;
+            return Interlocked.CompareExchange(ref pending, copy, null) == null;
+        }
+
         public void RequestStop()
         {
             cancelled = true;
@@ -84,6 +96,7 @@ namespace Z3
                 using (var map = NewMap(prefix + ".preset", user.User))
                 using (var quit = NewEvent(prefix + ".stop", user.User, EventWaitHandleRights.Synchronize))
                 using (var ready = NewEvent(prefix + ".ready", user.User, EventWaitHandleRights.Modify))
+                using (var advance = NewEvent(prefix + ".next", user.User, EventWaitHandleRights.Synchronize))
                 using (var self = Process.GetCurrentProcess())
                 {
                     stop = quit;
@@ -100,7 +113,7 @@ namespace Z3
                     using (var worker = Process.Start(info))
                     {
                         if (worker == null) return Error(18);
-                        try { return Monitor(worker, quit, ready); }
+                        try { return Monitor(worker, quit, ready, advance, map); }
                         finally { quit.Set(); }
                     }
                 }
@@ -108,7 +121,7 @@ namespace Z3
         }
 
         private const string StopTimeout = "Ядро не подтвердило остановку. Проверь процессы Zapret3.Core и winws2.";
-        private string Monitor(Process worker, EventWaitHandle quit, EventWaitHandle ready)
+        private string Monitor(Process worker, EventWaitHandle quit, EventWaitHandle ready, EventWaitHandle advance, MemoryMappedFile map)
         {
             var elapsed = Stopwatch.StartNew();
             bool running = false, stopping = false;
@@ -124,6 +137,18 @@ namespace Z3
                 {
                     running = true;
                     report(Phase.Running, "");
+                }
+                if (running && !cancelled)
+                {
+                    var next = Interlocked.Exchange(ref pending, null);
+                    if (next != null)
+                    {
+                        ready.Reset();
+                        SessionPacket.Write(map, next);
+                        running = false;
+                        advance.Set();
+                        elapsed.Restart();
+                    }
                 }
                 if (!running && elapsed.ElapsedMilliseconds >= 30000)
                     fault = "Ядро не подтвердило запуск за 30 секунд. Проверь журнал защиты Windows.";
@@ -161,7 +186,7 @@ namespace Z3
                 EventWaitHandleRights.FullControl, AccessControlType.Allow));
             acl.AddAccessRule(new EventWaitHandleAccessRule(Admins, rights, AccessControlType.Allow));
             bool created;
-            var handle = new EventWaitHandle(false, EventResetMode.ManualReset, name, out created, acl);
+            var handle = new EventWaitHandle(false, name.EndsWith(".next", StringComparison.Ordinal) ? EventResetMode.AutoReset : EventResetMode.ManualReset, name, out created, acl);
             if (created) return handle;
             handle.Dispose();
             throw new InvalidOperationException();
@@ -183,6 +208,7 @@ namespace Z3
                 case 19: return "Windows запретила доступ к файлам или объектам сеанса.";
                 case 20: return "Ошибка сетевого модуля. Перезапусти приложение.";
                 case 21: return "Контрольные суммы файлов в папке engine не совпали. Распакуй сборку заново.";
+                case 22: return "Сбой применения нового профиля. Сеанс остановлен.";
                 default: return "Сетевой модуль завершился с кодом " + code + ". Перезапусти приложение.";
             }
         }

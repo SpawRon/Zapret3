@@ -53,7 +53,7 @@ namespace Z3 {
             if(link.Scheme!="https"||!link.IsDefaultPort||!(link.Host=="github.com"||link.Host=="release-assets.githubusercontent.com"||link.Host=="objects.githubusercontent.com"))
                 throw new InvalidDataException("Перенаправление за пределы GitHub отменено.");
             var r=(HttpWebRequest)WebRequest.Create(link);
-            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.0";
+            r.AllowAutoRedirect=false;r.Timeout=30000;r.ReadWriteTimeout=30000;r.UserAgent="Zapret3/3.1";
             using(var response=(HttpWebResponse)r.GetResponse()){
                 if((int)response.StatusCode>=300&&(int)response.StatusCode<400){
                     link=new Uri(link,response.Headers[HttpResponseHeader.Location]);continue;

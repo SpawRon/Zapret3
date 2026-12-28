@@ -9,6 +9,7 @@ namespace Z3 {
  [DataContract] internal sealed class Library {
     [DataMember] public List<Preset> Presets=Defaults();
     [DataMember] public int Index=0;
+    [DataMember] public int Edition=31;
     [DataMember] public List<int> Favorites=new List<int>();
     [DataMember] public List<int> Working=new List<int>();
     // Pin membership is local to this library. Older files don't have the field.
@@ -16,6 +17,7 @@ namespace Z3 {
     [OnDeserializing] void ReadPins(StreamingContext context){Pinned=new List<int>();}
     [DataMember] public bool Light=false, Tray=false, Ask=true, Compact=false;
     [DataMember] public int Accent=0;
+    [DataMember] public bool AskToRun=false, CompactCards=false;
     internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Zapret3","Data");
     internal static List<Preset> Defaults(){
         var list=new List<Preset>{
@@ -30,6 +32,20 @@ namespace Z3 {
         list.Add(Selected("Игровые площадки",1,"Игры","Discord"));
         list.Add(Selected("Соцсети",0,"Соцсети","Мессенджеры"));
         list.Add(Selected("Сервисы для работы",3,"GitHub","Сервисы"));
+        list.Add(new Preset("TLS · контроль 8 пакетов",true,false,11){Limit=8,Http=3});
+        list.Add(new Preset("Только сайты из списка · TCP",false,false,27){Limit=12});
+        list.Add(new Preset("Браузеры · только HTTPS",true,false,0){Apps="chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,browser.exe",OnlyApps=true,Http=3});
+        list.Add(new Preset("Chrome · только профиль браузера",true,true,12){Apps="chrome.exe",OnlyApps=true});
+        list.Add(new Preset("Firefox · TCP",true,false,27){Apps="firefox.exe",OnlyApps=true});
+        list.Add(new Preset("Edge · HTTPS и QUIC",true,true,11){Apps="msedge.exe",OnlyApps=true,Udp=1});
+        list.Add(new Preset("Без игровых клиентов",true,true,27){Apps="steam.exe,steamwebhelper.exe,epicgameslauncher.exe,robloxplayerbeta.exe"});
+        list.Add(new Preset("Disorder · Legacy",true,true,12){Http=1});
+        list.Add(new Preset("Disorder · MidSLD",true,false,31){Http=2});
+        list.Add(new Preset("Split · несколько частей",true,true,25){Udp=2});
+        var video=Selected("YouTube · раздельная настройка",0,"YouTube");
+        video.Quic=false;video.Set(0,Catalog.Encode(27));video.Set(2,Catalog.Encode(11));list.Add(video);
+        var pair=Selected("YouTube и Discord · TCP",0,"YouTube","Discord");
+        pair.Quic=false;pair.Set(3,Catalog.Encode(11));list.Add(pair);
         return list;
     }
     static Preset Selected(string name,int st,params string[] groups){
@@ -52,6 +68,14 @@ namespace Z3 {
             using(var src=File.OpenRead(file)){
                 var result=(Library)new DataContractJsonSerializer(typeof(Library)).ReadObject(src);
                 if(result!=null && result.Valid()){
+                    if(result.Edition==0){
+                        foreach(var item in Defaults().Skip(15)){
+                            if(result.Presets.Count>=80)break;
+                            if(result.Presets.Any(p=>string.Equals(p.Name,item.Name,StringComparison.OrdinalIgnoreCase)))continue;
+                            result.Presets.Add(item);
+                        }
+                        result.Edition=31;
+                    }
                     if(file!=path)msg="Использована предыдущая копия настроек.";
                     return result;
                 }

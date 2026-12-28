@@ -72,7 +72,7 @@ namespace Z3
         FrameworkElement NetworkLogPage()
         {
             var open = Btn(netLog == null ? "Открыть файл" : "Другой файл", NetOpenLog, true, "\uE8B7");
-            var root = Stack(Row(Heading("Разбор журнала winws2"), open),
+            var root = Stack(Row(Heading("Анализ лога winws2"), open),
                 Txt("Приложение ищет сообщения об ошибках и предупреждения по словам в строках. Номера строк соответствуют исходному файлу.", 14, "sub"));
             if (netLog == null)
             {

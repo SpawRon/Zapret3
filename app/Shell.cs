@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Запрет 3")]
 [assembly: AssemblyDescription("Управление профилями Zapret 2")]
-[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 [assembly: AssemblyProduct("Запрет 3")]
 namespace Z3 {
  internal partial class Shell : Window {
@@ -32,27 +32,27 @@ namespace Z3 {
     readonly DispatcherTimer toastTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};
     readonly DispatcherTimer pulse=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
     readonly string[][] catalog={
-        new[]{"home","Управление Запрет 3","\uE9D9",""},
-        new[]{"orchestra","Оркестратор","\uE9D9","Автоматический режим"},
-        new[]{"orchsites","Сайты и стратегии","\uE81E",""},
-        new[]{"orchsettings","Настройки оркестратора","\uE713",""},
+        new[]{"home","Управление Zapret 2","\uE7FC",""},
+        new[]{"orchestra","Оркестратор","\uE8D6",""},
+        new[]{"orchsites","Сайты оркестратора","\uE774",""},
+        new[]{"orchsettings","Настройки оркестратора","\uE713","Настройки Запрета"},
         new[]{"discord","Discord и голос","\uE720",""},
         new[]{"presets","Мои пресеты","\uE8B7","Настройки Запрета"},
         new[]{"live","Быстрая смена","\uE8AB",""},
         new[]{"profiles","Профили пресета","\uE768",""},
-        new[]{"mode","Режим DPI","\uE713",""},
+        new[]{"mode","Сменить режим DPI","\uE713",""},
         new[]{"rules","Свои профили","\uE8C8",""},
         new[]{"apps","Программы","\uECAA",""},
         new[]{"domains","Списки сайтов","\uE774",""},
         new[]{"import","Перенос из TXT","\uE8B5",""},
-        new[]{"dns","Серверы DNS","\uE839","Инструменты"},
-        new[]{"hosts","Проверка hosts","\uE8A5",""},
+        new[]{"dns","Настройка DNS","\uE701","Инструменты"},
+        new[]{"hosts","Редактор hosts","\uE774",""},
         new[]{"proxy","Прокси и VPN","\uE968",""},
         new[]{"check","BlockCheck","\uE943","Диагностика"},
         new[]{"scan","Подбор стратегий","\uE9D9",""},
-        new[]{"analysis","Разбор лога winws2","\uE721",""},
-        new[]{"logs","Журнал событий","\uE9F9",""},
-        new[]{"style","Оформление","\uE790","Приложение"},
+        new[]{"analysis","Анализ лога winws2","\uE721",""},
+        new[]{"logs","Логи","\uE81C",""},
+        new[]{"style","Оформление","\uE790","Оформление"},
         new[]{"help","Как пользоваться","\uE82D",""},
         new[]{"about","О программе","\uE946",""}};
     Forms.NotifyIcon tray;
@@ -89,6 +89,7 @@ namespace Z3 {
         StateChanged+=delegate{canvas.Margin=WindowState==WindowState.Maximized?SystemParameters.WindowResizeBorderThickness:new Thickness(0);
             if(WindowState==WindowState.Minimized&&data.Tray&&!preview)HideInTray();};
         Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=ScrollStyle;
+        if(!preview&&AutoMode&&HasEngine())page="orchestra";
         Paint();
         if(preview)return;
         InitTray();
@@ -159,6 +160,7 @@ namespace Z3 {
         Paint();
     }
     void RefreshPage(){
+        if(lastMode!=AutoMode)DrawMenu();
         double pos=body.VerticalOffset;
         body.Content=BuildPage();body.ScrollToVerticalOffset(pos);
     }
@@ -175,6 +177,7 @@ namespace Z3 {
     string[][] Matches(string query){
         return catalog.Where(a=>a[1].IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0||
             a[0].IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0||
+            SearchAlias(a[0],query)||
             (a[0]=="profiles"&&Catalog.Items.Any(s=>(s.Group+" "+s.Title+" "+s.Hosts).IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0))||
             (a[0]=="presets"&&data.Presets.Any(p=>p.Name.IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0))||
             (a[0]=="check"&&"проверка доступности сайтов тест диагностика".Contains(query.Trim().ToLowerInvariant()))).ToArray();
@@ -191,49 +194,40 @@ namespace Z3 {
     }
     FrameworkElement Header(){
         var back=TopIcon("\uE72B","Назад (Alt + ←)",Back);back.IsEnabled=history.Count!=0;
-        var chip=Box(Line(Txt("●  ",10,StatusColor()),Txt(Status(),11.5,"ink")),5,"card",5);
-        var left=Line(back,Bird(23),Gap(Txt("Запрет 3",13.5,"ink",true),7,0,11),chip);
+        var chip=Box(Line(Txt("●  ",10,StatusColor()),Txt(Status(),10.5,"ink")),0,"card",5);chip.Padding=new Thickness(9,3,9,3);chip.VerticalAlignment=VerticalAlignment.Center;
+        var left=Line(back,Gap(Bird(20),4),Gap(Txt("Запрет 3 v3.3.0",13),7,0,10),chip);
         var right=Line(TopIcon("\uE896","Свернуть в трей",HideInTray),
           TopIcon("\uE921","Свернуть",()=>WindowState=WindowState.Minimized),
-          TopIcon("\uE922","Развернуть или восстановить",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized),
+          TopIcon(WindowState==WindowState.Maximized?"\uE923":"\uE922","Развернуть или восстановить",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized),
           TopIcon("\uE8BB","Закрыть",Close));
-        var hd=new DockPanel{Height=48,LastChildFill=true};
-        DockPanel.SetDock(left,Dock.Left);hd.Children.Add(left);DockPanel.SetDock(right,Dock.Right);hd.Children.Add(right);
-        search=Field("Найти раздел, пресет или сервис    Ctrl + K",SearchFor);
-        search.VerticalAlignment=VerticalAlignment.Center;search.MaxWidth=550;search.Background=B("bg");
+        var hd=new Grid{Height=48};left.HorizontalAlignment=HorizontalAlignment.Left;right.HorizontalAlignment=HorizontalAlignment.Right;
+        hd.Children.Add(left);hd.Children.Add(right);
+        search=SearchField("Найти в разделах и страницах",SearchFor);
+        search.ToolTip="Найти раздел, пресет или сервис  ·  Ctrl + K";
+        search.VerticalAlignment=VerticalAlignment.Center;search.MaxWidth=560;search.Background=B("headerSearch");
         search.PreviewKeyDown+=delegate(object s,KeyEventArgs e){
             if(e.Key==Key.Enter && search.Text.Trim().Length>0){
                 var match=Matches(search.Text).FirstOrDefault();if(match!=null)PFind(match[0],search.Text);e.Handled=true;
             }
         };
-        var wrap=Gap(search,20,0,65);WindowChrome.SetIsHitTestVisibleInChrome(wrap,true);hd.Children.Add(wrap);
+        var wrap=Gap(search,288,0,288);WindowChrome.SetIsHitTestVisibleInChrome(wrap,true);hd.Children.Add(wrap);
         return hd;
     }
-    void DrawMenu(){
-        bool small=data.Compact;
-        menu.Children.Clear();
-        var collapse=TopIcon("\uE700","Свернуть или развернуть меню",delegate{data.Compact=!data.Compact;Save();Paint();});
-        collapse.HorizontalAlignment=HorizontalAlignment.Left;menu.Children.Add(Gap(collapse,5,0,0,4));
-        foreach(var nav in catalog){
-            bool selected=nav[0]==page||(page=="strategy"&&nav[0]=="profiles");
-            if(nav[3].Length>0&&!small)menu.Children.Add(Gap(Txt(nav[3],12,"sub"),18,14,0,8));
-            var bar=Box(null,0,selected?"accent":"Transparent",3);bar.Width=3;bar.Height=17;
-            var content=Line(bar,Gap(Glyph(nav[2],16),10,0,14),small?null:Txt(nav[1],13.5));
-            var but=Tap(content,()=>Go(nav[0]),nav[1],selected?"card":"Transparent");
-            but.Height=37;but.ToolTip=nav[1];menu.Children.Add(Gap(but,5,0,5,2));
-        }
-    }
     void Paint(){
+        bool navigating=lastRoute!=null&&page!=lastRoute;
+        double oldY=navigating&&selectionBar!=null&&selectionBar.IsVisible&&selectionBar.IsLoaded&&Window.GetWindow(selectionBar)==this
+            ?selectionBar.TranslatePoint(new Point(),this).Y:-1;
+        string from=lastRoute;lastRoute=page;
         toastTimer.Stop();
         Background=B("side");Foreground=B("ink");
         canvas=new Grid{Background=B("side"),Margin=WindowState==WindowState.Maximized?SystemParameters.WindowResizeBorderThickness:new Thickness(0)};
         canvas.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         canvas.RowDefinitions.Add(new RowDefinition());
-        var main=new Grid();main.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});main.ColumnDefinitions.Add(new ColumnDefinition());
+        var main=new Grid();main.ColumnDefinitions.Add(new ColumnDefinition{Width=data.Compact?new GridLength(49):new GridLength(19.5,GridUnitType.Star),MinWidth=data.Compact?49:215,MaxWidth=323});main.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(80.5,GridUnitType.Star)});
         menu=new StackPanel();DrawMenu();
-        var side=new ScrollViewer{Content=menu,Width=data.Compact?64:245,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
+        var side=new MenuScroll{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         main.Children.Add(side);
-        body=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
+        body=new MenuScroll{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         var frame=Box(body,0,"bg",0);frame.CornerRadius=new CornerRadius(9,0,0,0);Grid.SetColumn(frame,1);main.Children.Add(frame);
         Grid.SetRow(main,1);canvas.Children.Add(main);
         toast=Box(null,14,"raised");toast.BorderBrush=B("accent");toast.BorderThickness=new Thickness(1);
@@ -246,6 +240,7 @@ namespace Z3 {
         canvas.PreviewMouseDown+=delegate(object sender,MouseButtonEventArgs e){if(!results.IsMouseOver&&!search.IsMouseOver)results.Visibility=Visibility.Collapsed;};
         Content=canvas;
         body.Content=BuildPage();
+        if(navigating)AnimateNavigation(from,oldY);
     }
     FrameworkElement BuildPage(){
         FrameworkElement content;
@@ -258,7 +253,7 @@ namespace Z3 {
           case "presets":content=PresetsPage();break;
           case "profiles":content=ProfilesPage();break;
           case "strategy":content=StrategyPage();break;
-          case "mode":content=ModePage();break;
+          case "mode":content=LaunchMethods();break;
           case "domains":content=DomainsPage();break;
           case "import":content=TextImportPage();break;
           case "scan":content=ScanPage();break;
@@ -275,7 +270,7 @@ namespace Z3 {
           case "help":content=HelpPage();break;
           default:content=HomePage();break;
         }
-        return new Border{Child=content,Padding=new Thickness(30,26,30,35)};
+        return new Border{Child=content,Padding=new Thickness(32,28,30,35)};
     }
     void UpdatePhase(Phase next,string detail){
         if(shut||phase==Phase.Stopping&&next==Phase.Running)return;

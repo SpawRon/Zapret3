@@ -92,7 +92,7 @@ namespace Z3
                 return (FrameworkElement)choice;
             }).ToArray();
             var answers = netComparing ? null : netDnsResults[netSite];
-            var p = Stack(Row(Heading("Серверы DNS"), start),
+            var p = Stack(Row(Heading("Настройка DNS"), start),
                 Txt("Выбери сайт и сравни адреса IPv4, которые возвращают Windows и публичные DNS.", 14, "sub"),
                 Gap(PStrip(choices), 0, 16, 0, 6));
             if (answers == null)
@@ -272,7 +272,7 @@ namespace Z3
                 found.Text = "";
                 update();
             };
-            var root = Stack(Heading("Проверка hosts"),
+            var root = Stack(Heading("Редактор hosts"),
                 Txt("Редактируй копию в этом окне. При закрытии черновик исчезнет. Системный файл Windows останется без изменений.", 14, "sub"),
                 netHostIssue.Length == 0 ? null : Gap(Txt(netHostIssue, 13, "warn"), 0, 12),
                 Gap(Row(status, Line(read, Gap(export, 8), Gap(validate, 8))), 0, 17, 0, 10),

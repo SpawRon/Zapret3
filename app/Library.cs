@@ -18,6 +18,7 @@ namespace Z3 {
     [DataMember] public bool Light=false, Tray=false, Ask=true, Compact=false;
     [DataMember] public int Accent=0;
     [DataMember] public bool AskToRun=false, CompactCards=false;
+    [DataMember] public bool DisableMotion=false;
     internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Zapret3","Data");
     internal static List<Preset> Defaults(){
         var list=new List<Preset>{

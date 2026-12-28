@@ -58,7 +58,7 @@ namespace Z3
 
         FrameworkElement ModePage()
         {
-            var root = PHeading("Режим DPI");
+            var root = PHeading("Настройки DPI");
             root.Children.Add(PGap(Row(POne(current.Name, 16, "ink", true),
                 Line(PGap(Btn("Профили", () => Go("profiles"), false, "\uE768"), 8),
                      PGap(Btn("Программы", () => Go("apps"), false, "\uE7F4"), 8),

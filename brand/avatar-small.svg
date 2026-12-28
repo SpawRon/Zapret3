@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Стриж • 16–24 px</title>
+  <defs>
+    <linearGradient id="small-body" gradientUnits="userSpaceOnUse" x1="290" y1="42" x2="242" y2="455">
+      <stop offset="0" stop-color="#20EAE1"/>
+      <stop offset="0.35" stop-color="#02B8DD"/>
+      <stop offset="0.68" stop-color="#1373F2"/>
+      <stop offset="1" stop-color="#3731BA"/>
+    </linearGradient>
+    <linearGradient id="small-chest" gradientUnits="userSpaceOnUse" x1="358" y1="240" x2="206" y2="435">
+      <stop offset="0" stop-color="#F4FFFF"/>
+      <stop offset="0.42" stop-color="#92F3FF"/>
+      <stop offset="1" stop-color="#469AFF"/>
+    </linearGradient>
+    <linearGradient id="small-wing" gradientUnits="userSpaceOnUse" x1="99" y1="132" x2="232" y2="377">
+      <stop offset="0" stop-color="#45F8DE"/>
+      <stop offset="0.5" stop-color="#18EAE8"/>
+      <stop offset="1" stop-color="#31BCFF"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="#2060DB" d="M253 320C198 380 147 405 44 408Q34 409 41 416C93 460 197 455 259 417Z"/>
+  <path fill="url(#small-body)" d="M113 473C191 411 171 329 167 237C165 176 187 134 214 110Q162 91 135 45Q131 35 143 37C230 70 284 11 379 64C435 95 454 159 439 242C416 371 291 476 117 481Q106 481 113 473Z"/>
+  <path fill="url(#small-chest)" d="M185 454C276 394 294 278 342 251C380 229 401 252 437 204C432 328 336 422 185 454Z"/>
+  <path fill="#FFB62E" d="M421 157Q467 151 502 191Q470 225 421 232Q409 191 421 157Z"/>
+  <circle fill="#F2FFFF" cx="342" cy="158" r="73"/>
+  <circle fill="#0C163B" cx="349" cy="154" r="54"/>
+  <circle fill="#F9FFFF" cx="369" cy="134" r="19"/>
+
+  <path fill="#1535A8" d="M117 185L210 179C293 163 339 245 290 288C324 369 230 438 116 377L169 325Z"/>
+  <path fill="url(#small-wing)" d="M21 133C93 146 181 116 228 154C283 191 289 244 246 269C332 315 267 430 104 375Q97 372 103 367L147 334Q91 324 62 276Q57 268 67 268L127 261Q50 226 15 141Q12 132 21 133Z"/>
+  <path fill="#1265C1" d="M127 261Q85 243 55 206Q126 219 187 206C225 198 228 252 193 255Z"/>
+  <path fill="#144AC2" d="M147 334Q106 327 78 297Q146 302 183 291C218 281 221 327 191 330Z"/>
+</svg>

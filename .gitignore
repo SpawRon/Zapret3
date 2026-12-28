@@ -1,0 +1,11 @@
+﻿/build/
+/dist/
+/engine/
+/ui/test/*.png
+/ui/test/*.exe
+/ui/test/*.dll
+/ui/test/*.json
+/runtime/test/check-*/
+*.pdb
+*.user
+.vs/

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Стриж</title>
+  <defs>
+    <linearGradient id="swift-body" gradientUnits="userSpaceOnUse" x1="290" y1="42" x2="242" y2="455">
+      <stop offset="0" stop-color="#36F7DE"/>
+      <stop offset="0.35" stop-color="#10C8E6"/>
+      <stop offset="0.68" stop-color="#197AEE"/>
+      <stop offset="1" stop-color="#3035C4"/>
+    </linearGradient>
+    <linearGradient id="swift-crown" gradientUnits="userSpaceOnUse" x1="144" y1="34" x2="324" y2="108">
+      <stop offset="0" stop-color="#AFFFE1"/>
+      <stop offset="1" stop-color="#59FCE8"/>
+    </linearGradient>
+    <linearGradient id="swift-chest" gradientUnits="userSpaceOnUse" x1="360" y1="245" x2="226" y2="440">
+      <stop offset="0" stop-color="#F4FFFF"/>
+      <stop offset="0.38" stop-color="#8CF6FF"/>
+      <stop offset="1" stop-color="#2687FC"/>
+    </linearGradient>
+    <linearGradient id="swift-bill" gradientUnits="userSpaceOnUse" x1="428" y1="154" x2="466" y2="216">
+      <stop offset="0" stop-color="#FFF8AC"/>
+      <stop offset="0.4" stop-color="#FFDB48"/>
+      <stop offset="1" stop-color="#FF8A1F"/>
+    </linearGradient>
+    <linearGradient id="swift-iris" gradientUnits="userSpaceOnUse" x1="346" y1="112" x2="374" y2="210">
+      <stop offset="0" stop-color="#103374"/>
+      <stop offset="0.65" stop-color="#0C163B"/>
+      <stop offset="1" stop-color="#0A50A6"/>
+    </linearGradient>
+    <linearGradient id="swift-wing" gradientUnits="userSpaceOnUse" x1="96" y1="139" x2="206" y2="383">
+      <stop offset="0" stop-color="#88FFDF"/>
+      <stop offset="0.37" stop-color="#3AF6EA"/>
+      <stop offset="0.74" stop-color="#17CCE9"/>
+      <stop offset="1" stop-color="#39A6FF"/>
+    </linearGradient>
+    <linearGradient id="swift-shadow" gradientUnits="userSpaceOnUse" x1="218" y1="197" x2="224" y2="403">
+      <stop offset="0" stop-color="#086BCE"/>
+      <stop offset="1" stop-color="#2426A4"/>
+    </linearGradient>
+    <linearGradient id="swift-fold" gradientUnits="userSpaceOnUse" x1="188" y1="218" x2="224" y2="330">
+      <stop offset="0" stop-color="#0E75D4"/>
+      <stop offset="0.35" stop-color="#189AD8"/>
+      <stop offset="0.84" stop-color="#1547BD"/>
+      <stop offset="1" stop-color="#2264DE"/>
+    </linearGradient>
+    <linearGradient id="swift-tail" gradientUnits="userSpaceOnUse" x1="80" y1="408" x2="186" y2="406">
+      <stop offset="0" stop-color="#207CEC"/>
+      <stop offset="1" stop-color="#2528AC"/>
+    </linearGradient>
+    <linearGradient id="swift-edge" gradientUnits="userSpaceOnUse" x1="84" y1="138" x2="257" y2="171">
+      <stop offset="0" stop-color="#B3FFEA"/>
+      <stop offset="1" stop-color="#68FFF3"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Forked tail and swept crown -->
+  <path fill="url(#swift-tail)" d="M253 320C198 380 147 405 44 408Q34 409 41 416C93 460 197 455 259 417Z"/>
+  <path fill="url(#swift-body)" d="M113 473C191 411 171 329 167 237C165 176 187 134 214 110Q162 91 135 45Q131 35 143 37C230 70 284 11 379 64C435 95 454 159 439 242C416 371 291 476 117 481Q106 481 113 473Z"/>
+  <path fill="url(#swift-crown)" d="M135 45Q131 35 143 37C230 70 284 11 379 64C395.8 73.3 409.27 85.57 419.49 100.43C347 25 215 127 135 45Z"/>
+
+  <!-- Cheek, breast and beak -->
+  <path fill="url(#swift-chest)" d="M185 454C276 394 294 278 342 251C380 229 401 252 437 204C432 328 336 422 185 454Z"/>
+  <path fill="#FF8629" d="M421 186Q455 181 485 193Q462 217 433 225Q426 227 423 221Q416 208 421 186Z"/>
+  <path fill="url(#swift-bill)" d="M419 198Q415 179 425 163Q428 158 435 158C460 158 485 172 497 187Q502 194 493 194C468 194 439 210 419 198Z"/>
+
+  <!-- Eye -->
+  <circle fill="#F2FFFF" cx="349" cy="161" r="60"/>
+  <circle fill="url(#swift-iris)" cx="356" cy="157" r="46"/>
+  <circle fill="#F9FFFF" cx="370" cy="138" r="15"/>
+  <circle fill="#6DF9FF" cx="336" cy="179" r="7"/>
+
+  <!-- Three flight feathers -->
+  <path fill="url(#swift-shadow)" d="M117 185L221 165C293 163 339 245 290 288C324 369 230 438 116 377L169 325Z"/>
+  <path fill="url(#swift-wing)" d="M21 133C93 146 181 116 238 149C295 182 298 244 255 269C335 315 267 430 104 375Q97 372 103 367L147 334Q113.4 328 89.52 308.32Q73.6 295.2 62 276Q57 268 67 268L127 261Q90.81 244.55 63.9 217.06Q33.55 186.05 15 141Q12 132 21 133Z"/>
+  <path fill="url(#swift-fold)" d="M127 261Q90.81 244.55 63.9 217.06Q126 235 198 216C235 206 241 252 207 255Z"/>
+  <path fill="url(#swift-fold)" d="M147 334Q113.4 328 89.52 308.32Q146 317 191 300C224 288 239 327 200 330Z"/>
+  <path fill="url(#swift-edge)" d="M21 133C93 146 181 116 238 149C249.4 155.6 258.64 163.36 265.78 171.75C198 121 98 197 15 141Q12 132 21 133Z"/>
+</svg>

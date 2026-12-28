@@ -11,6 +11,9 @@ namespace Z3 {
     [DataMember] public int Index=0;
     [DataMember] public List<int> Favorites=new List<int>();
     [DataMember] public List<int> Working=new List<int>();
+    // Pin membership is local to this library. Older files don't have the field.
+    [DataMember] public List<int> Pinned=new List<int>();
+    [OnDeserializing] void ReadPins(StreamingContext context){Pinned=new List<int>();}
     [DataMember] public bool Light=false, Tray=false, Ask=true, Compact=false;
     [DataMember] public int Accent=0;
     internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Zapret3","Data");
@@ -37,6 +40,7 @@ namespace Z3 {
     public bool Valid(){
         return Presets!=null && Presets.Count>0 && Presets.Count<=80 && Index>=0 && Index<Presets.Count
           && Presets.All(p=>p!=null&&Profiles.Validate(p)==null)
+          && Pinned!=null && Pinned.All(i=>i>=0 && i<Presets.Count) && Pinned.Distinct().Count()==Pinned.Count
           && Favorites!=null && Working!=null && Favorites.Concat(Working).All(i=>i>=0 && i<Catalog.Names.Length)
           && Accent>=0 && Accent<4;
     }

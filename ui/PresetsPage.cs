@@ -24,11 +24,12 @@ namespace Z3
             {
                 results.Children.Clear();
                 var matches = data.Presets.Where(p => p != current && PMatches(p.Name, query)).ToList();
-                foreach (bool all in new[] { true, false })
+                const string pins = "Закреплённые", all = "Все сайты", some = "Только профили и свои сайты";
+                foreach (string group in new[] { pins, all, some })
                 {
-                    var items = matches.Where(p => p.All == all).ToList();
+                    var items = matches.Where(p => (data.Pinned.Contains(data.Presets.IndexOf(p))
+                        ? pins : p.All ? all : some) == group).ToList();
                     if (items.Count == 0) continue;
-                    string group = all ? "Все сайты" : "Только профили и свои сайты";
                     bool folded = pFoldedSets.Contains(group) && String.IsNullOrWhiteSpace(query);
                     var tiles = new PColumns(3, 247, 6);
                     foreach (var item in items) tiles.Children.Add(PPresetTile(item));
@@ -93,7 +94,7 @@ namespace Z3
             return page;
         }
 
-        Button PPresetTile(Preset p)
+        FrameworkElement PPresetTile(Preset p)
         {
             bool selected = p == current;
             var content = new DockPanel();
@@ -106,12 +107,12 @@ namespace Z3
                 content.Children.Add(more);
             }
             content.Children.Add(POne(p.Name, 13, "ink", selected));
+            int index = data.Presets.IndexOf(p);
             var b = PButton(content, p.Name, delegate
             {
                 if (p == current) { Go("profiles"); return; }
                 if (!PCanEdit()) return;
-                int index = data.Presets.IndexOf(p);
-                if (index < 0) return;
+                if (index < 0 || data.Presets.IndexOf(p) != index) return;
                 data.Index = index;
                 PSelected();
             }, selected ? "active" : "card", 8, 10, 5);
@@ -119,7 +120,17 @@ namespace Z3
             b.ToolTip = (selected ? "Открыть профили" : "Выбрать пресет") + " «" + p.Name + "»\n" +
                 (p.All ? "Все сайты" : "Включено профилей " + p.Count + " из " + p.Map.Length) +
                 "  ·  " + Catalog.Names[p.Strategy] + (p.Quic ? "  ·  QUIC" : "");
-            return selected ? b : PEditable(b);
+            bool pinned = data.Pinned.Contains(index);
+            var pin = PButton(PIcon(pinned ? "\uE77A" : "\uE718", pinned ? "accent" : "sub", 13),
+                (pinned ? "Открепить " : "Закрепить ") + p.Name, delegate
+                {
+                    if (!PCanEdit() || data.Presets.IndexOf(p) != index) return;
+                    if (!data.Pinned.Remove(index)) data.Pinned.Add(index);
+                    pFoldedSets.Clear();
+                    Save();
+                    RefreshPage();
+                }, padX: 8, padY: 3);
+            return Box(Row(selected ? b : PEditable(b), PEditable(pin)), 0, selected ? "active" : "card", 8);
         }
 
         void PSelected()
@@ -204,6 +215,13 @@ namespace Z3
         {
             if (!PCanEdit() || data.Presets.Count <= 1) return;
             if (!Confirm("Удалить пресет?", "«" + current.Name + "» и его настройки будут удалены.") || !PCanEdit()) return;
+            PDeleteSelected();
+        }
+
+        void PDeleteSelected()
+        {
+            if (!PCanEdit() || data.Presets.Count <= 1) return;
+            data.Pinned = data.Pinned.Where(i => i != data.Index).Select(i => i > data.Index ? i - 1 : i).ToList();
             data.Presets.RemoveAt(data.Index);
             data.Index = Math.Min(data.Index, data.Presets.Count - 1);
             PSelected();
@@ -212,7 +230,9 @@ namespace Z3
         static bool PEqual(Preset a, Preset b)
         {
             return a.Name == b.Name && a.All == b.All && a.Quic == b.Quic && a.Strategy == b.Strategy &&
-                a.Map == b.Map && a.Extra == b.Extra && a.Exclude == b.Exclude;
+                a.Map == b.Map && a.Extra == b.Extra && a.Exclude == b.Exclude &&
+                (a.Apps ?? "") == (b.Apps ?? "") && a.OnlyApps == b.OnlyApps && (a.Rules ?? "") == (b.Rules ?? "") &&
+                a.Http == b.Http && a.Udp == b.Udp && a.Limit == b.Limit;
         }
 
         void PRestore()
@@ -253,8 +273,14 @@ namespace Z3
             catch (ArgumentException) { Notice("Проверь кодировку и поля JSON. Нужен файл в UTF-8."); return; }
             catch (Exception) { Notice("Не удалось прочитать файл пресета."); return; }
             p.Name = PFreeName(p.Name.Trim());
-            if (PAskName(p, "Импорт пресета", (p.All ? "Все сайты" : "Только профили и свои сайты") +
-                "  ·  " + Catalog.Names[p.Strategy] + (p.Quic ? "  ·  QUIC" : "") +
+            string summary = (p.All ? "Все сайты" : "Только профили и свои сайты") +
+                "  ·  " + Catalog.Names[p.Strategy] + "\nHTTP  ·  " + Catalog.HttpNames[p.Http] +
+                "     QUIC  ·  " + (p.Quic ? Catalog.UdpNames[p.Udp] : "выкл.");
+            if (p.Limit > 0) summary += "\nИсходящие пакеты с данными  ·  " + p.Limit;
+            if (!String.IsNullOrEmpty(p.Rules)) summary += "\nСвои профили  ·  " + p.Rules.Split('\n').Length;
+            if (!String.IsNullOrEmpty(p.Apps)) summary += "\n" +
+                (p.OnlyApps ? "Только выбранные программы" : "Исключённые программы") + "  ·  " + p.Apps.Split(',').Length;
+            if (PAskName(p, "Импорт пресета", summary +
                 "\nСохраним новый пресет и выберем его.")) PInsert(p);
         }
 

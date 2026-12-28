@@ -41,7 +41,12 @@ namespace Z3
             var on = PEditable(Switch(code != '-', value => PChange(p => p.Set(pItem, value ? 'x' : '-'))));
             AutomationProperties.SetName(on, (code == '-' ? "Включить " : "Выключить ") + service.Title);
             var title = POne(service.Group + " · " + service.Title, 28, "ink", true);
-            var root = PStack(PGap(Row(trail, POne("HTTP / HTTPS" + (current.Quic ? "  ·  QUIC" : ""), 12.5, "sub")), bottom: 8),
+            var details = PButton(Line(PGap(PIcon("\uE713", "accent", 14), 7),
+                POne("Режим DPI", 13, "accent")), "Режим DPI", () => Go("mode"));
+            details.ToolTip = "HTTP  ·  " + Catalog.HttpNames[current.Http] + "\nQUIC  ·  " +
+                (current.Quic ? Catalog.UdpNames[current.Udp] : "выкл.") + "\nИсходящие пакеты с данными  ·  " +
+                (current.Limit == 0 ? "без лимита" : current.Limit.ToString());
+            var root = PStack(PGap(Row(trail, details), bottom: 8),
                 Row(title, on), PGap(Txt(service.Hosts.Replace(",", "   ·   "), 13, "sub"), bottom: 14, top: 4));
             if (Locked) root.Children.Add(PGap(PLock(), bottom: 12));
             string name = Catalog.Names[current.Strategy];
@@ -50,58 +55,84 @@ namespace Z3
                 code == 'x' ? "active" : "card", 7, 12, 8);
             inherit.ToolTip = "Использовать общую стратегию, даже если она изменится";
             var state = code == '-' ? "Выбери стратегию, чтобы включить профиль." :
-                code == 'x' ? "Включена стратегия по умолчанию." : "Своя стратегия HTTPS  ·  " + Catalog.Names[code - '0'];
+                code == 'x' ? "Включена стратегия по умолчанию." : "Своя стратегия HTTPS  ·  " + Catalog.Names[Catalog.Decode(code)];
             root.Children.Add(PGap(PStrip(PEditable(inherit), POne(state, 13, "sub")), bottom: 9));
 
+            root.Children.Add(PStrategyPicker(pServiceSearch, Catalog.Decode(code),
+                id => PChange(p => p.Set(pItem, Catalog.Encode(id))), pItem));
+            return root;
+        }
+
+        sealed class PStrategySearch
+        {
+            public int Tab;
+            public string Text = "";
+        }
+        PStrategySearch pServiceSearch = new PStrategySearch(), pModeSearch = new PStrategySearch();
+
+        // Suggestions reflect the local library, without assigning untested "working" marks.
+        int[] PSuggestions(int service)
+        {
+            var usages = new int[Catalog.Names.Length];
+            foreach (var p in data.Presets)
+            {
+                char code = service < 0 ? 'x' : p.Map[service];
+                if (code != '-') usages[code == 'x' ? p.Strategy : Catalog.Decode(code)]++;
+            }
+            return usages;
+        }
+
+        FrameworkElement PStrategyPicker(PStrategySearch search, int selected, Action<int> choose, int service = -1)
+        {
             var cards = new StackPanel();
             var tabs = new WrapPanel();
             var counter = POne("", 13, "sub");
-            string[] labels = { "Все", "Работают у меня", "Избранное" };
-            int n = Catalog.Names.Length;
-            int[] counts = { n, data.Working.Count, data.Favorites.Count };
+            int[] used = PSuggestions(service);
+            int[] all = Enumerable.Range(0, Catalog.Names.Length).ToArray();
+            int[] suggested = all.Where(i => used[i] > 0).OrderByDescending(i => used[i]).ToArray();
+            string[] labels = { "Все", "Советуемые", "Работают у меня", "Избранное" };
             Action draw = null;
             draw = delegate
             {
                 tabs.Children.Clear();
                 cards.Children.Clear();
+                int[][] lists = { all, suggested, data.Working.ToArray(), data.Favorites.ToArray() };
                 for (int j = 0; j < labels.Length; j++)
                 {
                     int key = j;
-                    tabs.Children.Add(PGap(PChip(labels[j] + "   " + counts[j], key == pStrategyFilter, () =>
+                    var chip = PChip(labels[j] + "   " + lists[j].Length, key == search.Tab, () =>
                     {
-                        pStrategyFilter = key;
+                        search.Tab = key;
                         draw();
-                    }), 6, 6));
+                    });
+                    if (j == 1) chip.ToolTip = service < 0 ? "Чаще выбраны в твоих пресетах по умолчанию" :
+                        "Чаще выбраны в твоих пресетах для этого сервиса";
+                    tabs.Children.Add(PGap(chip, 6, 6));
                 }
-                var tiles = new PColumns(3, 303, 7);
-                for (int j = 0; j < n; j++)
+                var tiles = new PColumns(3, 300, 6);
+                foreach (int id in lists[search.Tab])
                 {
-                    if (pStrategyFilter == 1 && !data.Working.Contains(j) ||
-                        pStrategyFilter == 2 && !data.Favorites.Contains(j)) continue;
-                    if (!PMatches(Catalog.Names[j] + " " + Catalog.Tips[j], pStrategyQuery)) continue;
-                    tiles.Children.Add(PStrategyCard(j, false));
+                    if (!PMatches(Catalog.Names[id] + " " + Catalog.Tips[id], search.Text)) continue;
+                    tiles.Children.Add(PStrategyCard(id, selected == id, choose, search.Tab == 1 ? used[id] : 0));
                 }
-                counter.Text = tiles.Children.Count + " из " + n;
+                counter.Text = tiles.Children.Count + " из " + all.Length;
                 if (tiles.Children.Count == 0)
-                    cards.Children.Add(PEmpty(counts[pStrategyFilter] > 0 ? "Нет совпадений. Попробуй другое название." :
-                        pStrategyFilter == 2 ? "Нажми звезду рядом со стратегией, чтобы добавить её в избранное." :
-                        "Отметь галочкой стратегии, которые работают у тебя."));
+                    cards.Children.Add(PEmpty(lists[search.Tab].Length > 0 ? "Нет совпадений. Попробуй другое название." :
+                        search.Tab == 3 ? "Нажми звезду рядом со стратегией, чтобы добавить её в избранное." :
+                        search.Tab == 2 ? "Отметь галочкой стратегии, которые работают у тебя." :
+                        "В твоих пресетах для этого сервиса пока нет стратегий."));
                 else cards.Children.Add(tiles);
             };
             var searchBox = PSearch("Поиск по названию или описанию стратегии", text =>
             {
-                pStrategyQuery = text;
+                search.Text = text;
                 draw();
-            }, pStrategyQuery);
-            root.Children.Add(PGap(Row(searchBox, PGap(counter, left: 11)), bottom: 9));
-            root.Children.Add(PGap(tabs, bottom: 6));
-            root.Children.Add(cards);
-            root.Children.Add(PGap(PStrip(
-                Line(PGap(PIcon("\uE734", "accent"), 7), POne("Избранное", 12.5, "sub")),
-                Line(PGap(PIcon("\uE73E", "green"), 7, left: 12), POne("Работает у меня", 12.5, "sub")),
-                POne("  ·  Отметки общие для всех профилей", 12.5, "sub")), top: 16));
+            }, search.Text);
             draw();
-            return root;
+            return PStack(PGap(Row(searchBox, PGap(counter, left: 11)), bottom: 9), PGap(tabs, bottom: 6), cards,
+                PGap(PStrip(Line(PGap(PIcon("\uE734", "accent"), 7), POne("Избранное", 12.5, "sub")),
+                    Line(PGap(PIcon("\uE73E", "green"), 7, left: 12), POne("Работает у меня", 12.5, "sub")),
+                    POne("  ·  Отметки общие для всех профилей", 12.5, "sub")), top: 16));
         }
 
         Button PMark(List<int> list, int id, bool favorite)
@@ -113,6 +144,7 @@ namespace Z3
                 yes ? favorite ? "accent" : "green" : "sub", 15);
             var button = PButton(symbol, hint + " · " + Catalog.Names[id], delegate
             {
+                if (!PCanEdit()) return;
                 if (list.Contains(id)) list.RemoveAll(value => value == id);
                 else list.Add(id);
                 Save();
@@ -120,60 +152,24 @@ namespace Z3
             }, yes ? "active" : "Transparent", 5, 0, 0);
             button.Width = 29;
             button.Height = 30;
-            return button;
+            return PEditable(button);
         }
 
-        FrameworkElement PStrategyCard(int id, bool global)
+        FrameworkElement PStrategyCard(int id, bool selected, Action<int> choose, int usage)
         {
-            bool selected = global ? current.Strategy == id : current.Map[pItem] == (char)('0' + id);
             bool disorder = Catalog.Names[id].IndexOf("Disorder", StringComparison.OrdinalIgnoreCase) >= 0;
             var icon = Box(PIcon(selected ? "\uE73E" : disorder ? "\uE8AB" : "\uE8B5",
                 selected ? "accent" : disorder ? "green" : "accent", 15), 0, selected ? "bg" : "raised", 7);
             icon.Height = icon.Width = 30;
             var content = new DockPanel();
             content.Children.Add(PGap(icon, 10));
-            content.Children.Add(PStack(POne(Catalog.Names[id], 13, "ink", true), POne(Catalog.Tips[id], 12, "sub")));
-            var main = PButton(content, Catalog.Names[id], () => PChange(p =>
-            {
-                if (global) p.Strategy = id;
-                else p.Set(pItem, (char)('0' + id));
-            }), "Transparent", 7, 8, 7);
-            main.ToolTip = Catalog.Names[id] + "\n" + Catalog.Tips[id];
-            PEditable(main);
-            var strip = global ? (FrameworkElement)main :
-                Row(main, PGap(Line(PMark(data.Favorites, id, true), PMark(data.Working, id, false)), 6));
+            string hint = (usage > 0 ? "В пресетах  ·  " + usage + "   ·   " : "") + Catalog.Tips[id];
+            content.Children.Add(PStack(POne(Catalog.Names[id], 13, "ink", true), POne(hint, 12, "sub")));
+            var main = PButton(content, Catalog.Names[id], () => choose(id), "Transparent", 7, 8, 5);
+            main.ToolTip = Catalog.Names[id] + "\n" + hint;
+            var strip = Row(PEditable(main), PGap(Line(PMark(data.Favorites, id, true), PMark(data.Working, id, false)), 6));
             return Box(strip, 1, selected ? "active" : "card", 8);
         }
 
-        FrameworkElement ModePage()
-        {
-            var root = PHeading("Режим DPI");
-            root.Children.Add(PGap(Row(POne(current.Name, 16, "ink", true),
-                Line(PGap(Btn("Профили", () => Go("profiles"), false, "\uE768"), 8),
-                     Btn("Списки сайтов", () => Go("domains"), false, "\uE774"))), bottom: 16));
-            var modes = new PColumns(2, 255, 9);
-            foreach (bool all in new[] { false, true })
-            {
-                bool active = current.All == all;
-                string heading = all ? "Все сайты" : "Только профили и свои сайты";
-                string sub = all ? "Все домены, кроме исключений и выключенных профилей." :
-                    "Включённые профили и дополнительные домены из списка.";
-                var text = PStack(POne(heading, 14, "ink", true), PGap(Txt(sub, 13, "sub"), top: 4));
-                var choice = PButton(Row(text, PGap(PIcon(active ? "\uE73E" : "\uECCA", active ? "accent" : "sub", 18), left: 9)),
-                    heading, () => PChange(p => p.All = all), active ? "active" : "card", 8, 14, 14);
-                modes.Children.Add(PEditable(choice));
-            }
-            root.Children.Add(PGap(modes, bottom: 9));
-            var quic = PEditable(Switch(current.Quic, enabled => PChange(p => p.Quic = enabled)));
-            AutomationProperties.SetName(quic, (current.Quic ? "Выключить" : "Включить") + " QUIC");
-            root.Children.Add(Box(Row(PGap(PStack(POne("QUIC  ·  UDP 443", 14, "ink", true),
-                PGap(Txt("Обрабатывать начальные пакеты QUIC для тех же доменов.", 13, "sub"), top: 4)), 12), quic)));
-            root.Children.Add(PGap(POne("Стратегия HTTPS по умолчанию", 19, "ink", true), top: 24, bottom: 6));
-            root.Children.Add(PGap(Txt("Действует для сайтов без собственной стратегии. Для HTTP и QUIC стратегия фиксирована.", 13, "sub"), bottom: 13));
-            var choices = new PColumns(3, 295, 7);
-            for (int id = 0; id < Catalog.Names.Length; id++) choices.Children.Add(PStrategyCard(id, true));
-            root.Children.Add(choices);
-            return root;
-        }
     }
 }

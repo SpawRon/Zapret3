@@ -1,12 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
 namespace Z3
 {
-    // One flat object, seven required fields. No dynamic types or arbitrary command strings.
+    // Seven required 3.0 fields and six optional 3.1 fields. The wire format is a flat
+    // allow-list: the library-only metadata and unknown JSON keys never cross this boundary.
     internal static class PresetFile
     {
         internal const int Limit = 32 * 1024;
@@ -37,10 +39,7 @@ namespace Z3
 
         internal static byte[] Serialize(Preset preset)
         {
-            Check(preset);
-            var copy = preset.Copy();
-            copy.Extra = Profiles.Normalize(copy.Extra);
-            copy.Exclude = Profiles.Normalize(copy.Exclude);
+            var copy = Canonical(preset.Copy());
             using (var stream = new MemoryStream())
             {
                 new DataContractJsonSerializer(typeof(Preset)).WriteObject(stream, copy);
@@ -55,17 +54,26 @@ namespace Z3
             if (error != null) throw new InvalidDataException(error);
         }
 
+        static Preset Canonical(Preset p)
+        {
+            Check(p);
+            p.Extra = Profiles.Normalize(p.Extra);
+            p.Exclude = Profiles.Normalize(p.Exclude);
+            string apps = Profiles.NormalizeApps(p.Apps);
+            string rules = Profiles.NormalizeRules(p.Rules);
+            // Omit empty optional strings on export, just like the zero indices and flags.
+            p.Apps = apps.Length == 0 ? null : apps;
+            p.Rules = rules.Length == 0 ? null : rules;
+            Check(p);
+            return p;
+        }
+
         internal static Preset Parse(byte[] bytes)
         {
             if (bytes.Length > Limit) throw new InvalidDataException("Предел размера файла — 32 КБ.");
             string json = new UTF8Encoding(false, true).GetString(bytes);
             var input = new Reader(json);
-            var result = input.ReadPreset();
-            Check(result);
-            result.Extra = Profiles.Normalize(result.Extra);
-            result.Exclude = Profiles.Normalize(result.Exclude);
-            Check(result);
-            return result;
+            return Canonical(input.ReadPreset());
         }
 
         sealed class Reader
@@ -149,14 +157,26 @@ namespace Z3
                 return yes;
             }
 
+            int Index()
+            {
+                // Only canonical unsigned decimal integer literals (including zero).
+                int first = pos;
+                while (Peek() >= '0' && Peek() <= '9') ++pos;
+                int number;
+                if (pos == first || (pos > first + 1 && text[first] == '0') ||
+                    !int.TryParse(text.Substring(first, pos - first), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out number)) throw Invalid();
+                return number;
+            }
+
             internal Preset ReadPreset()
             {
                 var preset = new Preset("", false, false, 0);
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 Require('{');
-                for (int field = 0; field < 7; field++)
+                do
                 {
-                    if (field > 0) Require(',');
+                    if (seen.Count > 0) Require(',');
                     string key = Quoted();
                     if (!seen.Add(key)) throw Invalid();
                     Require(':');
@@ -169,16 +189,22 @@ namespace Z3
                         case "Map": preset.Map = Quoted(); break;
                         case "Extra": preset.Extra = Quoted(); break;
                         case "Exclude": preset.Exclude = Quoted(); break;
-                        case "Strategy":
-                            if (Peek() < '0' || Peek() > '9') throw Invalid();
-                            preset.Strategy = text[pos++] - '0';
-                            break;
+                        case "Strategy": preset.Strategy = Index(); break;
+                        case "Apps": preset.Apps = Quoted(); break;
+                        case "OnlyApps": preset.OnlyApps = Flag(); break;
+                        case "Rules": preset.Rules = Quoted(); break;
+                        case "Http": preset.Http = Index(); break;
+                        case "Udp": preset.Udp = Index(); break;
+                        case "Limit": preset.Limit = Index(); break;
                         default: throw Invalid();
                     }
-                }
+                    Skip();
+                } while (Peek() == ',');
                 Require('}');
                 Skip();
-                if (pos != text.Length) throw Invalid();
+                if (pos != text.Length || !seen.IsSupersetOf(new[] {
+                    "Name", "All", "Quic", "Strategy", "Map", "Extra", "Exclude"
+                })) throw Invalid();
                 return preset;
             }
         }

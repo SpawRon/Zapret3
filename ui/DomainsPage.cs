@@ -82,7 +82,8 @@ namespace Z3
             string originalSkip = PDomainText(preset.Exclude);
             var root = PHeading("Списки сайтов");
             root.Children.Add(PGap(Row(POne(preset.Name, 16, "ink", true),
-                Btn("Режим DPI", () => Go("mode"), false, "\uE713")), bottom: 14));
+                Line(PGap(Btn("Свои профили", () => Go("rules"), false, "\uE710"), 8),
+                     Btn("Режим DPI", () => Go("mode"), false, "\uE713"))), bottom: 14));
             PDomainDraft draft;
             bool pending = pDrafts.TryGetValue(preset, out draft);
             var extra = PDomainEditor("Свои сайты", pending && !Locked ? draft.Extra : originalExtra);
@@ -137,7 +138,8 @@ namespace Z3
             root.Children.Add(PGap(Txt("Как указать сайты", 17, "ink", true), top: 24, bottom: 7));
             root.Children.Add(Txt("Введи домены без https://, порта и пути. Разделяй их новой строкой, запятой или пробелом. " +
                 "Каждое имя включает поддомены. Повторы убираются при сохранении.", 13, "sub"));
-            root.Children.Add(PGap(Txt("Исключения и выключенные профили важнее списка «Свои сайты». " +
+            root.Children.Add(PGap(Txt("В разделе «Свои профили» можно задать отдельную стратегию HTTPS для группы сайтов. " +
+                "Исключения и выключенные профили имеют приоритет. " +
                 "В каждом списке до 256 доменов и 4096 знаков.", 13, "sub"), top: 6));
             Action update = delegate
             {
